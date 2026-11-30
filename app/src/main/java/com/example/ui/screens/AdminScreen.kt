@@ -890,7 +890,7 @@ fun AdminScreen(onBack: () -> Unit) {
                         Box {
                             OutlinedButton(onClick={showGrantProductMenu=true},modifier=Modifier.fillMaxWidth()) { Text(selectedProductName) }
                             DropdownMenu(expanded=showGrantProductMenu,onDismissRequest={showGrantProductMenu=false}) {
-                                pricingRows.filter { it.id != "core" }.forEach { product ->
+                                pricingRows.forEach { product ->
                                     DropdownMenuItem(text={Text(product.name)},onClick={selectedGrantProduct=product.id;showGrantProductMenu=false})
                                 }
                             }
