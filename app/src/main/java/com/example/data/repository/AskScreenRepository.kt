@@ -71,6 +71,9 @@ class AskScreenRepository(private val context: Context) {
         val taskName = prefs.specificTaskName.trim()
         val instructions = prefs.specificTaskInstructions.trim()
         val isInterviewPractice = taskName.contains("interview", ignoreCase = true)
+        // A transcript-answer action must apply the saved interview/task instructions to
+        // the detected question, not restart the separate practice-interview sequence.
+        val isTranscriptAnswer = prompt.startsWith("TASK_AWARE_TRANSCRIPT_ANSWER:")
 
         val taskContext = buildString {
             append("SPECIFIC TASK MODE IS ENABLED. Treat the following as the user's task context for this request. ")
@@ -78,7 +81,7 @@ class AskScreenRepository(private val context: Context) {
             append("Do not ignore the task instructions; do not invent platform rules or claim actions you did not perform. ")
             if (taskName.isNotBlank()) append("\nTASK OR SUBJECT: ").append(taskName)
             if (instructions.isNotBlank()) append("\nUSER'S TASK INSTRUCTIONS:\n").append(instructions)
-            if (isInterviewPractice) {
+            if (isInterviewPractice && !isTranscriptAnswer) {
                 append("\nINTERVIEW PRACTICE FLOW: Conduct a realistic practice interview one question at a time. ")
                 append("If the conversation has not started, ask only the first relevant interview question. ")
                 append("After the user answers, assess that answer against the supplied instructions, give concise constructive feedback, ")
