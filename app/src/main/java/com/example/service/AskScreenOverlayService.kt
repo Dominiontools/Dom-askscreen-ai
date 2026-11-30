@@ -1131,7 +1131,7 @@ Instructions:
         transcriptPartial.value = ""
         disableMicrophoneForegroundType()
         bubbleState.value = BubbleState.IDLE
-        liveCaptions.value = "Transcription paused. Your transcript is محفوظ and ready to resume."
+        liveCaptions.value = "Transcription paused. Your transcript is saved and ready to resume."
     }
 
     private fun resumeTranscriptCapture() {
@@ -1277,6 +1277,7 @@ Your task:
                 )
             } catch (error: Exception) {
                 playbackTranscriptionRunning = false
+                transcriptRecording = false
                 bubbleState.value = BubbleState.ERROR
                 liveCaptions.value = error.message ?: "Offline phone-audio transcription could not start."
             }
@@ -1357,6 +1358,7 @@ Your task:
                 )
             } catch (error: Exception) {
                 microphoneTranscriptionRunning = false
+                transcriptRecording = false
                 disableMicrophoneForegroundType()
                 bubbleState.value = BubbleState.ERROR
                 liveCaptions.value = error.message ?: "Continuous offline transcription could not start."
