@@ -1017,10 +1017,12 @@ Instructions:
     fun startTranscribeAudioAction() {
         if (!enableMicrophoneForegroundType()) return
         serviceScope.launch {
-            beginListeningSession(QueryType.TRANSCRIPTION)
+            // One verified transcription use covers this continuous listening session.
+            // Do not charge again for every speech segment returned by SpeechRecognizer.
+            var transcriptionUseReserved = false
             bubbleState.value = BubbleState.LISTENING_AUDIO
             showAnswerWindow()
-            liveCaptions.value = "Transcribing microphone audio continuously — no AI answers. Tap the microphone to finish."
+            liveCaptions.value = "Transcribing speech only — no AI answers..."
             audioCaptureManager.startContinuousListening(
                 languageTag = prefs.audioLanguageTag,
                 onFatalError = { message ->
@@ -1028,7 +1030,46 @@ Instructions:
                     bubbleState.value = BubbleState.ERROR
                 }
             ) { transcript ->
-                serviceScope.launch { collectListeningSegment(transcript, QueryType.TRANSCRIPTION) }
+                serviceScope.launch {
+                    if (transcript.isBlank() || !shouldProcessAudioTranscript(transcript)) return@launch
+                    if (!audioAnswerMutex.tryLock()) return@launch
+                    try {
+                        if (!transcriptionUseReserved) {
+                            val usageResult = repository.recordTranscriptionUse()
+                            usageResult.onSuccess {
+                                transcriptionUseReserved = true
+                            }.onFailure { error ->
+                                audioCaptureManager.stopListening()
+                                disableMicrophoneForegroundType()
+                                val message = error.message.orEmpty()
+                                liveCaptions.value = when {
+                                    message.startsWith("SUBSCRIPTION_REQUIRED") ->
+                                        "Your free transcription uses are finished. The subscription page is opening; choose DOM AI Core in Account to continue."
+                                    message.startsWith("SIGN_IN_REQUIRED") ->
+                                        "Please sign in to continue transcription."
+                                    else -> "Transcription could not be verified. Please check your connection and try again."
+                                }
+                                bubbleState.value = BubbleState.ERROR
+                                Toast.makeText(this@AskScreenOverlayService, liveCaptions.value, Toast.LENGTH_LONG).show()
+                            }
+                        }
+                        if (transcriptionUseReserved) {
+                            sessionMessages.value = sessionMessages.value + ChatMessage(
+                                role = "user",
+                                text = "📝 Transcript: $transcript",
+                                queryType = QueryType.TRANSCRIPTION
+                            )
+                            liveCaptions.value = "Transcript added. Listening for more speech..."
+                            bubbleState.value = if (audioCaptureManager.isContinuousListening) {
+                                BubbleState.LISTENING_AUDIO
+                            } else {
+                                BubbleState.IDLE
+                            }
+                        }
+                    } finally {
+                        audioAnswerMutex.unlock()
+                    }
+                }
             }
         }
     }
