@@ -912,7 +912,7 @@ class AskScreenOverlayService : Service() {
                     usageResult.onSuccess {
                         sessionMessages.value = sessionMessages.value + ChatMessage(
                             role = "user",
-                            text = "📝 Transcript ($wordCount words):\\n$transcript",
+                            text = "📝 Transcript ($wordCount words):\n$transcript",
                             queryType = QueryType.TRANSCRIPTION
                         )
                         bubbleState.value = BubbleState.IDLE
