@@ -67,6 +67,12 @@ class AskScreenOverlayService : Service() {
         const val ACTION_AUTO_RESUME = "com.example.action.AUTO_RESUME"
         const val ACTION_AUTO_STOP = "com.example.action.AUTO_STOP"
 
+        fun refreshWindowProtection() {
+            instance?.applyWindowProtectionToWindows()
+        }
+
+        fun refreshPrivacyMode() = refreshWindowProtection()
+
         private var instance: AskScreenOverlayService? = null
 
         fun onMediaProjectionGranted(context: Context, resultCode: Int, data: Intent, action: String) {
@@ -267,6 +273,32 @@ class AskScreenOverlayService : Service() {
         }
 
         return START_STICKY
+    }
+
+    private fun shouldUseLegacySecureFlag(): Boolean =
+        prefs.isClassroomPrivacyMode ||
+            (prefs.isInvisiblePresentationMode && Build.VERSION.SDK_INT < 35)
+
+    private fun applyWindowProtectionToWindows() {
+        fun update(view: View?, params: WindowManager.LayoutParams?) {
+            if (view == null || params == null) return
+            if (Build.VERSION.SDK_INT >= 35) {
+                view.setContentSensitivity(
+                    if (prefs.isInvisiblePresentationMode) View.CONTENT_SENSITIVITY_SENSITIVE
+                    else View.CONTENT_SENSITIVITY_NOT_SENSITIVE
+                )
+            }
+            params.flags = if (shouldUseLegacySecureFlag()) {
+                params.flags or WindowManager.LayoutParams.FLAG_SECURE
+            } else {
+                params.flags and WindowManager.LayoutParams.FLAG_SECURE.inv()
+            }
+            runCatching { windowManager.updateViewLayout(view, params) }
+        }
+        update(bubbleView, bubbleLayoutParams)
+        update(quickMenuComposeView, quickMenuLayoutParams)
+        update(answerWindowView, answerWindowLayoutParams)
+        update(regionOverlayView, regionOverlayView?.layoutParams as? WindowManager.LayoutParams)
     }
 
     private fun createFloatingBubble() {
