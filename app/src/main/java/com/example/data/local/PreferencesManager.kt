@@ -37,6 +37,9 @@ class PreferencesManager(context: Context) {
         private const val KEY_AUTO_SUBMIT = "auto_submit_practice"
         private const val KEY_AUTO_MONITOR_INTERVAL = "auto_monitor_interval_ms"
         private const val KEY_AUDIO_LANGUAGE_TAG = "audio_language_tag"
+        private const val KEY_SPECIFIC_TASK_MODE = "specific_task_mode_enabled"
+        private const val KEY_SPECIFIC_TASK_NAME = "specific_task_name"
+        private const val KEY_SPECIFIC_TASK_INSTRUCTIONS = "specific_task_instructions"
         private const val KEY_CLASSROOM_PRIVACY_MODE = "classroom_privacy_mode"
         const val DEFAULT_BACKEND_URL = "https://domaskscreenai.netlify.app/.netlify/functions/ask-screen"
         const val BOOTSTRAP_ADMIN_SETTINGS_URL = "https://domaskscreenai.netlify.app/.netlify/functions/admin-settings"
@@ -156,6 +159,19 @@ class PreferencesManager(context: Context) {
     var isClassroomPrivacyMode: Boolean
         get() = prefs.getBoolean(KEY_CLASSROOM_PRIVACY_MODE, false)
         set(value) = prefs.edit().putBoolean(KEY_CLASSROOM_PRIVACY_MODE, value).apply()
+
+    /** Task-focused answering is opt-in and disabled by default. */
+    var isSpecificTaskModeEnabled: Boolean
+        get() = prefs.getBoolean(KEY_SPECIFIC_TASK_MODE, false)
+        set(value) = prefs.edit().putBoolean(KEY_SPECIFIC_TASK_MODE, value).apply()
+
+    var specificTaskName: String
+        get() = prefs.getString(KEY_SPECIFIC_TASK_NAME, "") ?: ""
+        set(value) = prefs.edit().putString(KEY_SPECIFIC_TASK_NAME, value.take(120)).apply()
+
+    var specificTaskInstructions: String
+        get() = prefs.getString(KEY_SPECIFIC_TASK_INSTRUCTIONS, "") ?: ""
+        set(value) = prefs.edit().putString(KEY_SPECIFIC_TASK_INSTRUCTIONS, value.take(6000)).apply()
 
     /** Speech recognition language: device default, English (Nigeria), or Yoruba (Nigeria). */
     var audioLanguageTag: String
