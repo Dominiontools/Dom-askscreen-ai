@@ -99,7 +99,7 @@ class AskScreenOverlayService : Service() {
     private lateinit var voskModelManager: VoskOfflineModelManager
     private val playbackTranscriber = VoskPlaybackTranscriber()
     @Volatile private var playbackTranscriptionRunning = false
-    private val microphoneTranscriber = VoskMicrophoneTranscriber()
+    private val microphoneTranscriber = VoskMicrophoneTranscriber(this)
     @Volatile private var microphoneTranscriptionRunning = false
     private lateinit var ttsManager: TtsManager
 
