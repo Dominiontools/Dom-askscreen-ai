@@ -42,6 +42,8 @@ class PreferencesManager(context: Context) {
         private const val KEY_SPECIFIC_TASK_INSTRUCTIONS = "specific_task_instructions"
         private const val KEY_CLASSROOM_PRIVACY_MODE = "classroom_privacy_mode"
         private const val KEY_INVISIBLE_PRESENTATION_MODE = "invisible_presentation_mode"
+        private const val KEY_CV_FILE_NAME = "cv_file_name"
+        private const val KEY_CV_MIME_TYPE = "cv_mime_type"
         const val DEFAULT_BACKEND_URL = "https://domaskscreenai.netlify.app/.netlify/functions/ask-screen"
         const val BOOTSTRAP_ADMIN_SETTINGS_URL = "https://domaskscreenai.netlify.app/.netlify/functions/admin-settings"
     }
@@ -177,6 +179,14 @@ class PreferencesManager(context: Context) {
     var specificTaskInstructions: String
         get() = prefs.getString(KEY_SPECIFIC_TASK_INSTRUCTIONS, "") ?: ""
         set(value) = prefs.edit().putString(KEY_SPECIFIC_TASK_INSTRUCTIONS, value.take(6000)).apply()
+
+    var cvFileName: String
+        get() = prefs.getString(KEY_CV_FILE_NAME, "") ?: ""
+        set(value) = prefs.edit().putString(KEY_CV_FILE_NAME, value.take(240)).apply()
+
+    var cvMimeType: String
+        get() = prefs.getString(KEY_CV_MIME_TYPE, "") ?: ""
+        set(value) = prefs.edit().putString(KEY_CV_MIME_TYPE, value.take(160)).apply()
 
     /** Speech recognition language: device default, English (Nigeria), or Yoruba (Nigeria). */
     var audioLanguageTag: String
