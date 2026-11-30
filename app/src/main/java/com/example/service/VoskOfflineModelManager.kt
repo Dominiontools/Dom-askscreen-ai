@@ -55,13 +55,19 @@ class VoskOfflineModelManager(context: Context) {
             val total = connection.contentLengthLong
             BufferedInputStream(connection.inputStream).use { input ->
                 FileOutputStream(archive).use { output ->
+                    if (total > MAX_ARCHIVE_BYTES) {
+                        throw IllegalStateException("The speech model archive is larger than the allowed download limit.")
+                    }
                     val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
                     var downloaded = 0L
                     while (true) {
                         val count = input.read(buffer)
                         if (count < 0) break
-                        output.write(buffer, 0, count)
                         downloaded += count
+                        if (downloaded > MAX_ARCHIVE_BYTES) {
+                            throw IllegalStateException("The speech model download exceeded the 100 MB safety limit.")
+                        }
+                        output.write(buffer, 0, count)
                         onProgress(downloaded, total)
                     }
                     output.fd.sync()
@@ -77,9 +83,15 @@ class VoskOfflineModelManager(context: Context) {
         }
 
         try {
+            var extractedBytes = 0L
+            var extractedEntries = 0
             ZipInputStream(archive.inputStream().buffered()).use { zip ->
                 var entry = zip.nextEntry
                 while (entry != null) {
+                    extractedEntries += 1
+                    if (extractedEntries > MAX_ARCHIVE_ENTRIES) {
+                        throw IllegalStateException("The speech model archive contains too many files.")
+                    }
                     val destination = File(staging, entry.name).canonicalFile
                     val root = staging.canonicalFile
                     if (destination != root && !destination.path.startsWith(root.path + File.separator)) {
@@ -89,7 +101,18 @@ class VoskOfflineModelManager(context: Context) {
                         destination.mkdirs()
                     } else {
                         destination.parentFile?.mkdirs()
-                        FileOutputStream(destination).use { output -> zip.copyTo(output) }
+                        FileOutputStream(destination).use { output ->
+                            val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+                            while (true) {
+                                val count = zip.read(buffer)
+                                if (count < 0) break
+                                extractedBytes += count
+                                if (extractedBytes > MAX_EXTRACTED_BYTES) {
+                                    throw IllegalStateException("The extracted speech model exceeded the 250 MB safety limit.")
+                                }
+                                output.write(buffer, 0, count)
+                            }
+                        }
                     }
                     zip.closeEntry()
                     entry = zip.nextEntry
@@ -119,6 +142,10 @@ class VoskOfflineModelManager(context: Context) {
 
     companion object {
         // Vosk small English model; download is user-triggered and stored privately.
+        private const val MAX_ARCHIVE_BYTES = 100L * 1024L * 1024L
+        private const val MAX_EXTRACTED_BYTES = 250L * 1024L * 1024L
+        private const val MAX_ARCHIVE_ENTRIES = 10_000
+
         const val MODEL_ARCHIVE_URL =
             "https://alphacephei.com/vosk/models/vosk-model-small-en-us-0.15.zip"
     }
