@@ -286,7 +286,7 @@ fun SettingsScreen() {
         Spacer(modifier = Modifier.height(16.dp))
 
         // SPECIFIC TASK MODE — separate from accessibility practice automation.
-        SettingsCard(title = "Specific Task Mode", icon = Icons.Default.TrackChanges) {
+        SettingsCard(title = "Specific Task Mode", icon = Icons.Default.Tune) {
             Text(
                 "Focus the AI on one subject, platform task, or interview workflow while you use other apps. This does not control or submit answers.",
                 fontSize = 11.sp, color = Slate300, lineHeight = 16.sp
