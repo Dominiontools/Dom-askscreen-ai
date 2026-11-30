@@ -41,6 +41,7 @@ class PreferencesManager(context: Context) {
         private const val KEY_SPECIFIC_TASK_NAME = "specific_task_name"
         private const val KEY_SPECIFIC_TASK_INSTRUCTIONS = "specific_task_instructions"
         private const val KEY_CLASSROOM_PRIVACY_MODE = "classroom_privacy_mode"
+        private const val KEY_INVISIBLE_PRESENTATION_MODE = "invisible_presentation_mode"
         const val DEFAULT_BACKEND_URL = "https://domaskscreenai.netlify.app/.netlify/functions/ask-screen"
         const val BOOTSTRAP_ADMIN_SETTINGS_URL = "https://domaskscreenai.netlify.app/.netlify/functions/admin-settings"
     }
@@ -159,6 +160,10 @@ class PreferencesManager(context: Context) {
     var isClassroomPrivacyMode: Boolean
         get() = prefs.getBoolean(KEY_CLASSROOM_PRIVACY_MODE, false)
         set(value) = prefs.edit().putBoolean(KEY_CLASSROOM_PRIVACY_MODE, value).apply()
+
+    var isInvisiblePresentationMode: Boolean
+        get() = prefs.getBoolean(KEY_INVISIBLE_PRESENTATION_MODE, false)
+        set(value) = prefs.edit().putBoolean(KEY_INVISIBLE_PRESENTATION_MODE, value).apply()
 
     /** Task-focused answering is opt-in and disabled by default. */
     var isSpecificTaskModeEnabled: Boolean
