@@ -211,6 +211,7 @@ class AskScreenOverlayService : Service() {
         windowManager = getSystemService(Context.WINDOW_SERVICE) as WindowManager
         prefs = PreferencesManager(this)
         transcriptText.value = runCatching { transcriptFile.takeIf { it.isFile }?.readText().orEmpty() }.getOrDefault("")
+        transcriptUsageReserved = transcriptText.value.isNotBlank()
         repository = AskScreenRepository(this)
         screenCaptureManager = ScreenCaptureManager(this)
         audioCaptureManager = AudioCaptureManager(this)
@@ -1085,7 +1086,6 @@ Instructions:
         val newWords = clean.split(Regex("\\s+")).filter { it.isNotBlank() }
         val normalizedCurrent = currentWords.map { it.lowercase().replace(Regex("[^\\p{L}\\p{N}]"), "") }
         val normalizedNew = newWords.map { it.lowercase().replace(Regex("[^\\p{L}\\p{N}]"), "") }
-        if (normalizedCurrent.joinToString(" ").contains(normalizedNew.joinToString(" "))) return
         var overlap = 0
         for (count in minOf(12, currentWords.size, newWords.size) downTo 1) {
             if (normalizedCurrent.takeLast(count) == normalizedNew.take(count)) { overlap = count; break }
