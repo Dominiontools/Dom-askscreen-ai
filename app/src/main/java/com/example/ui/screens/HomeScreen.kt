@@ -52,6 +52,23 @@ fun HomeScreen(
 ) {
     val context = LocalContext.current
     val prefs = remember { AskScreenApp.instance.preferencesManager }
+    var selectedDisplayMode by remember {
+        mutableStateOf(
+            when {
+                prefs.isClassroomPrivacyMode -> "classroom"
+                prefs.isInvisiblePresentationMode -> "invisible"
+                else -> "visible"
+            }
+        )
+    }
+    var isSpecificTaskModeEnabled by remember { mutableStateOf(prefs.isSpecificTaskModeEnabled) }
+    val chooseDisplayMode: (String) -> Unit = { mode ->
+        selectedDisplayMode = mode
+        prefs.isClassroomPrivacyMode = mode == "classroom"
+        prefs.isInvisiblePresentationMode = mode == "invisible"
+        (context as? com.example.MainActivity)?.refreshWindowProtection()
+        AskScreenOverlayService.refreshWindowProtection()
+    }
     val http = remember { OkHttpClient() }
     var announcement by remember { mutableStateOf("") }
 
@@ -244,13 +261,49 @@ fun HomeScreen(
             modifier = Modifier.fillMaxWidth(),
             shape = RoundedCornerShape(14.dp),
             color = Slate900,
-            border = BorderStroke(1.dp, Slate800),
-            onClick = onNavigateToSettings
+            border = BorderStroke(1.dp, Slate800)
         ) {
-            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text("DISPLAY MODES & TASK MODE", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = ElectricCyan, letterSpacing = 1.sp)
-                Text("Visible • Invisible • Classroom", fontSize = 14.sp, color = Color.White, fontWeight = FontWeight.SemiBold)
-                Text("Open Settings to choose a display mode and configure Specific Task Mode.", fontSize = 11.sp, color = Slate400, lineHeight = 16.sp)
+            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("DISPLAY MODES", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = ElectricCyan, letterSpacing = 1.sp)
+                Text("Choose how AskScreen appears when you present your phone.", fontSize = 12.sp, color = Slate400)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    FilterChip(
+                        selected = selectedDisplayMode == "visible",
+                        onClick = { chooseDisplayMode("visible") },
+                        label = { Text("Visible", fontSize = 11.sp) },
+                        modifier = Modifier.weight(1f)
+                    )
+                    FilterChip(
+                        selected = selectedDisplayMode == "invisible",
+                        onClick = { chooseDisplayMode("invisible") },
+                        label = { Text("Invisible", fontSize = 11.sp) },
+                        modifier = Modifier.weight(1f)
+                    )
+                    FilterChip(
+                        selected = selectedDisplayMode == "classroom",
+                        onClick = { chooseDisplayMode("classroom") },
+                        label = { Text("Classroom", fontSize = 11.sp) },
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+                HorizontalDivider(color = Slate800)
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                    Column(Modifier.weight(1f)) {
+                        Text("SPECIFIC TASK MODE", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                        Text("Apply your saved platform or interview instructions to answers.", fontSize = 10.sp, color = Slate400, lineHeight = 14.sp)
+                    }
+                    Switch(
+                        checked = isSpecificTaskModeEnabled,
+                        onCheckedChange = {
+                            isSpecificTaskModeEnabled = it
+                            prefs.isSpecificTaskModeEnabled = it
+                        },
+                        colors = SwitchDefaults.colors(checkedTrackColor = ElectricCyan)
+                    )
+                }
+                TextButton(onClick = onNavigateToSettings, contentPadding = PaddingValues(0.dp)) {
+                    Text("Configure task instructions and more settings", color = ElectricCyan, fontSize = 11.sp)
+                }
             }
         }
         Spacer(modifier = Modifier.height(12.dp))
