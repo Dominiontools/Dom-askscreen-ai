@@ -22,6 +22,12 @@ const { handler: adminLoginHandler } = require('./netlify/legacy-handlers/admin-
 const { handler: workServiceHandler, _test: workServiceTests } = require('./netlify/legacy-handlers/work-service');
 
 async function run() {
+  // Keep the multiple-choice instruction explicit so "select one" and "select all" are not conflated.
+  assert.match(askScreenTests.SYSTEM_INSTRUCTION, /choose\/select one, return exactly one best correct option/i);
+  assert.match(askScreenTests.SYSTEM_INSTRUCTION, /choose\/select all that apply.*return every independently correct option/i);
+  assert.match(askScreenTests.SYSTEM_INSTRUCTION, /do not omit another correct choice or add unsupported choices/i);
+  console.log('PASS multiple-choice instructions distinguish single-answer and all-that-apply questions');
+
   const oldVisionEnv = {
     CLOUDFLARE_API_TOKEN: process.env.CLOUDFLARE_API_TOKEN,
     CLOUDFLARE_API_KEY: process.env.CLOUDFLARE_API_KEY,
