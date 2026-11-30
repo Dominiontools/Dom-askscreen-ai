@@ -199,6 +199,21 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        refreshWindowProtection()
+    }
+
+    fun refreshWindowProtection() {
+        val prefs = AskScreenApp.instance.preferencesManager
+        val secure = prefs.isClassroomPrivacyMode ||
+            (prefs.isInvisiblePresentationMode && android.os.Build.VERSION.SDK_INT < 35)
+        if (secure) window.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
+        else window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
+        if (android.os.Build.VERSION.SDK_INT >= 35) {
+            window.decorView.setContentSensitivity(
+                if (prefs.isInvisiblePresentationMode) android.view.View.CONTENT_SENSITIVITY_SENSITIVE
+                else android.view.View.CONTENT_SENSITIVITY_NOT_SENSITIVE
+            )
+        }
     }
 
     private fun isTrustedUpdateUrl(rawUrl: String): Boolean {
