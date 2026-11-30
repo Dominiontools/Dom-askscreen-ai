@@ -40,8 +40,9 @@ class VoskPlaybackTranscriber {
         }
         if (!running.compareAndSet(false, true)) return
 
-        worker = Executors.newSingleThreadExecutor().also { executor ->
-            executor.execute {
+        val sessionExecutor = Executors.newSingleThreadExecutor()
+        worker = sessionExecutor
+        sessionExecutor.execute {
                 var model: Model? = null
                 var recognizer: Recognizer? = null
                 var recorder: AudioRecord? = null
@@ -111,20 +112,22 @@ class VoskPlaybackTranscriber {
                     try { recorder?.release() } catch (_: Exception) { }
                     try { recognizer?.close() } catch (_: Exception) { }
                     try { model?.close() } catch (_: Exception) { }
-                    worker?.shutdown()
-                    worker = null
+                    sessionExecutor.shutdown()
+                    if (worker === sessionExecutor) worker = null
                 }
             }
-        }
     }
 
+    @Synchronized
     fun stop() {
         running.set(false)
-        try { audioRecord?.stop() } catch (_: Exception) { }
-        try { audioRecord?.release() } catch (_: Exception) { }
+        val recorder = audioRecord
         audioRecord = null
-        worker?.shutdownNow()
+        try { recorder?.stop() } catch (_: Exception) { }
+        try { recorder?.release() } catch (_: Exception) { }
+        val executor = worker
         worker = null
+        executor?.shutdownNow()
     }
 
     private fun emitText(json: String, partial: Boolean, onText: (String, Boolean) -> Unit) {
