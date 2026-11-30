@@ -14,6 +14,7 @@ class ScreenCaptureActivity : Activity() {
         const val EXTRA_ACTION = "extra_action"
         const val ACTION_START_SCREEN = "action_start_screen"
         const val ACTION_START_AUDIO = "action_start_audio"
+        const val ACTION_START_PLAYBACK = "action_start_playback"
         const val ACTION_START_BOTH = "action_start_both"
         const val ACTION_SELECT_REGION = "action_select_region"
         const val ACTION_AUTO_MONITOR = "action_auto_monitor"
