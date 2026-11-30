@@ -209,6 +209,13 @@ class AskScreenOverlayService : Service() {
                 )
             }
         }
+        audioCaptureManager.onPartialSpeech = { partial ->
+            serviceScope.launch {
+                if (audioCaptureManager.isContinuousListening && partial.isNotBlank()) {
+                    liveCaptions.value = "Live transcription: $partial"
+                }
+            }
+        }
 
         updateMetrics()
         createNotificationChannel()
