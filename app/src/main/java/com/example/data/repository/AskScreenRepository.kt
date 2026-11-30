@@ -28,6 +28,8 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayOutputStream
+import java.io.ByteArrayInputStream
+import java.util.zip.ZipInputStream
 import java.io.File
 import java.io.FileOutputStream
 import java.util.concurrent.TimeUnit
@@ -126,11 +128,38 @@ class AskScreenRepository(private val context: Context) {
             val cvFile = if (prefs.isSpecificTaskModeEnabled && prefs.cvFileName.isNotBlank()) {
                 val storedCv = File(context.filesDir, "user-cv-reference")
                 if (storedCv.isFile && storedCv.length() in 1..(10L * 1024L * 1024L)) {
-                    listOf(MediaItem(
-                        mimeType = prefs.cvMimeType.ifBlank { "application/octet-stream" },
-                        base64Data = Base64.encodeToString(storedCv.readBytes(), Base64.NO_WRAP),
-                        fileName = prefs.cvFileName
-                    ))
+                    val rawCv = storedCv.readBytes()
+                    val declaredMime = prefs.cvMimeType.ifBlank { "application/octet-stream" }
+                    val cvPayload = if (declaredMime.contains("wordprocessingml")) {
+                        val documentXml = ZipInputStream(ByteArrayInputStream(rawCv)).use { zip ->
+                            var xml = ""
+                            while (true) {
+                                val entry = zip.nextEntry ?: break
+                                if (entry.name == "word/document.xml") {
+                                    xml = zip.readBytes().toString(Charsets.UTF_8)
+                                    break
+                                }
+                            }
+                            xml
+                        }
+                        val readableText = android.text.Html.fromHtml(
+                            documentXml.replace(Regex("<w:tab[^>]*/>|</w:p>|</w:tr>"), " ")
+                                .replace(Regex("<[^>]+>"), " "),
+                            android.text.Html.FROM_HTML_MODE_LEGACY
+                        ).toString().replace(Regex("\\s+"), " ").trim()
+                        MediaItem(
+                            mimeType = "text/plain",
+                            base64Data = Base64.encodeToString(readableText.toByteArray(Charsets.UTF_8), Base64.NO_WRAP),
+                            fileName = prefs.cvFileName
+                        )
+                    } else {
+                        MediaItem(
+                            mimeType = declaredMime,
+                            base64Data = Base64.encodeToString(rawCv, Base64.NO_WRAP),
+                            fileName = prefs.cvFileName
+                        )
+                    }
+                    listOf(cvPayload)
                 } else emptyList()
             } else emptyList()
             val requestFiles = files + cvFile
