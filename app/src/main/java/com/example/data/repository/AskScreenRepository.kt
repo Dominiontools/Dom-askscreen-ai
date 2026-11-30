@@ -120,11 +120,24 @@ class AskScreenRepository(private val context: Context) {
             if (backendUrl.isBlank() || !backendUrl.startsWith("https://")) {
                 throw Exception("BACKEND_UNAVAILABLE: AskScreen could not load its central server configuration. Please try again.")
             }
-            val requestPrompt = applySpecificTaskMode(prompt)
+            val requestPrompt = applySpecificTaskMode(prompt) + if (prefs.isSpecificTaskModeEnabled && prefs.cvFileName.isNotBlank()) {
+                "\\n\\nCV REFERENCE: The attached file is the user's own CV/resume. Use it as the source of truth for the user's education, skills, work history, achievements and qualifications when relevant. Tailor answers to the current task and question. Never invent experience, dates, credentials, employers or achievements that are not present in the CV. If a needed detail is absent, do not fabricate it."
+            } else ""
+            val cvFile = if (prefs.isSpecificTaskModeEnabled && prefs.cvFileName.isNotBlank()) {
+                val storedCv = File(context.filesDir, "user-cv-reference")
+                if (storedCv.isFile && storedCv.length() in 1..(10L * 1024L * 1024L)) {
+                    listOf(MediaItem(
+                        mimeType = prefs.cvMimeType.ifBlank { "application/octet-stream" },
+                        base64Data = Base64.encodeToString(storedCv.readBytes(), Base64.NO_WRAP),
+                        fileName = prefs.cvFileName
+                    ))
+                } else emptyList()
+            } else emptyList()
+            val requestFiles = files + cvFile
             val answerText = callCustomBackend(
                 backendUrl = backendUrl, prompt = requestPrompt, model = selectedModel,
                 queryType = queryType, images = images, audioBase64 = audioBase64,
-                audioMimeType = audioMimeType, files = files, chatHistory = chatHistory,
+                audioMimeType = audioMimeType, files = requestFiles, chatHistory = chatHistory,
                 idToken = user.getIdToken(false).await().token
                     ?: throw Exception("Could not verify your account. Please sign in again.")
             )
