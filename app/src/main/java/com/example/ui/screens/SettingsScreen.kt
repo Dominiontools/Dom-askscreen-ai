@@ -379,6 +379,10 @@ fun SettingsScreen() {
 
         Spacer(modifier = Modifier.height(16.dp))
 
+        CvProfileSettings()
+
+        Spacer(modifier = Modifier.height(16.dp))
+
         // PRACTICE AUTOMATION
         SettingsCard(title = "Practice Automation", icon = Icons.Default.Settings) {
             Text(
