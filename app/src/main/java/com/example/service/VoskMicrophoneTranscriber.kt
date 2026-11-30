@@ -61,7 +61,8 @@ class VoskMicrophoneTranscriber(private val context: Context) {
                     throw IllegalStateException("This device does not support the required microphone audio format.")
                 }
                 recorder = AudioRecord(
-                    MediaRecorder.AudioSource.MIC,
+                    // Android's speech-recognition preset may provide cleaner speech input than the generic microphone preset.
+                    MediaRecorder.AudioSource.VOICE_RECOGNITION,
                     SAMPLE_RATE,
                     AudioFormat.CHANNEL_IN_MONO,
                     AudioFormat.ENCODING_PCM_16BIT,
