@@ -376,10 +376,10 @@ fun FloatingAnswerWindow(
                         TextButton(onClick = if (isTranscribing) onPauseTranscription else onStartTranscription) {
                             Text(if (isTranscribing) "Pause" else if (transcriptText.isNotBlank()) "Resume" else "Start", fontSize = 11.sp)
                         }
-                        TextButton(onClick = onCopyTranscript, enabled = transcriptText.isNotBlank()) {
+                        TextButton(onClick = onCopyTranscript, enabled = transcriptText.isNotBlank() || transcriptPartial.isNotBlank()) {
                             Text("Copy All", fontSize = 11.sp)
                         }
-                        TextButton(onClick = onAnswerTranscript, enabled = transcriptText.isNotBlank() && !isTranscribing && bubbleState != BubbleState.PROCESSING_AI) {
+                        TextButton(onClick = onAnswerTranscript, enabled = (transcriptText.isNotBlank() || transcriptPartial.isNotBlank()) && bubbleState != BubbleState.PROCESSING_AI) {
                             Text("Answer", fontSize = 11.sp, color = Color(0xFF38BDF8))
                         }
                         TextButton(onClick = onFinishTranscript, enabled = transcriptText.isNotBlank() && !isTranscribing) {
