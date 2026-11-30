@@ -1,8 +1,10 @@
 package com.example.service
 
+import android.content.Context
 import android.media.AudioFormat
 import android.media.AudioRecord
 import android.media.MediaRecorder
+import android.os.PowerManager
 import android.util.Log
 import org.json.JSONObject
 import org.vosk.Model
@@ -16,7 +18,7 @@ import java.util.concurrent.atomic.AtomicBoolean
  * Long-running on-device microphone transcription.
  * AudioRecord feeds Vosk directly, avoiding SpeechRecognizer's short request/timeout cycles.
  */
-class VoskMicrophoneTranscriber {
+class VoskMicrophoneTranscriber(private val context: Context) {
     private val running = AtomicBoolean(false)
     @Volatile private var activeSession: AtomicBoolean? = null
     @Volatile private var worker: ExecutorService? = null
@@ -41,9 +43,15 @@ class VoskMicrophoneTranscriber {
             var model: Model? = null
             var recognizer: Recognizer? = null
             var recorder: AudioRecord? = null
+            var wakeLock: PowerManager.WakeLock? = null
             try {
                 model = Model(modelDirectory.absolutePath)
                 recognizer = Recognizer(model, SAMPLE_RATE.toFloat())
+                val powerManager = context.getSystemService(Context.POWER_SERVICE) as PowerManager
+                wakeLock = powerManager.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "AskScreenAI:ContinuousTranscription").apply {
+                    setReferenceCounted(false)
+                    acquire()
+                }
                 val minBuffer = AudioRecord.getMinBufferSize(
                     SAMPLE_RATE,
                     AudioFormat.CHANNEL_IN_MONO,
@@ -101,6 +109,7 @@ class VoskMicrophoneTranscriber {
                 try { recorder?.release() } catch (_: Exception) { }
                 try { recognizer?.close() } catch (_: Exception) { }
                 try { model?.close() } catch (_: Exception) { }
+                try { if (wakeLock?.isHeld == true) wakeLock?.release() } catch (_: Exception) { }
                 executor.shutdown()
                 if (worker === executor) worker = null
             }
