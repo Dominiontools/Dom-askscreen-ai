@@ -20,6 +20,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -66,7 +68,16 @@ fun FloatingAnswerWindow(
     onActionClick: (String) -> Unit,
     onSpeakToggle: () -> Unit,
     onPickFile: () -> Unit,
-    onExplainAnswer: (String) -> Unit = {}
+    onExplainAnswer: (String) -> Unit = {},
+    transcriptText: String = "",
+    transcriptPartial: String = "",
+    isTranscribing: Boolean = false,
+    onStartTranscription: () -> Unit = {},
+    onPauseTranscription: () -> Unit = {},
+    onCopyTranscript: () -> Unit = {},
+    onClearTranscript: () -> Unit = {},
+    onFinishTranscript: () -> Unit = {},
+    onAnswerTranscript: () -> Unit = {}
 ) {
     var inputText by remember { mutableStateOf("") }
     var textScale by remember { mutableFloatStateOf(1.0f) }
@@ -327,6 +338,57 @@ fun FloatingAnswerWindow(
                         ),
                         modifier = Modifier.height(28.dp)
                     )
+                }
+            }
+
+            // CONTINUOUS TRANSCRIPT DOCUMENT — speech is accumulated here, not as chat messages.
+            if (transcriptText.isNotBlank() || transcriptPartial.isNotBlank() || isTranscribing) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 10.dp, vertical = 6.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(Color(0xFF111F33))
+                        .border(1.dp, Color(0xFF334155), RoundedCornerShape(12.dp))
+                        .padding(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(7.dp)
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
+                        Text("LIVE TRANSCRIPT", color = Color(0xFF7DD3FC), fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                        Text(if (isTranscribing) "Recording" else "Paused / saved", color = if (isTranscribing) Color(0xFF34D399) else Color(0xFF94A3B8), fontSize = 10.sp)
+                    }
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 42.dp, max = 132.dp)
+                            .background(Color(0xFF0B1220), RoundedCornerShape(8.dp))
+                            .padding(8.dp)
+                            .verticalScroll(rememberScrollState())
+                    ) {
+                        Text(
+                            text = listOf(transcriptText.trim(), transcriptPartial.trim()).filter { it.isNotBlank() }.joinToString(" "),
+                            color = Color.White,
+                            fontSize = 12.sp,
+                            lineHeight = 18.sp
+                        )
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(5.dp), modifier = Modifier.fillMaxWidth()) {
+                        TextButton(onClick = if (isTranscribing) onPauseTranscription else onStartTranscription) {
+                            Text(if (isTranscribing) "Pause" else if (transcriptText.isNotBlank()) "Resume" else "Start", fontSize = 11.sp)
+                        }
+                        TextButton(onClick = onCopyTranscript, enabled = transcriptText.isNotBlank()) {
+                            Text("Copy All", fontSize = 11.sp)
+                        }
+                        TextButton(onClick = onAnswerTranscript, enabled = transcriptText.isNotBlank() && !isTranscribing && bubbleState != BubbleState.PROCESSING_AI) {
+                            Text("Answer", fontSize = 11.sp, color = Color(0xFF38BDF8))
+                        }
+                        TextButton(onClick = onFinishTranscript, enabled = transcriptText.isNotBlank() && !isTranscribing) {
+                            Text("Finish", fontSize = 11.sp)
+                        }
+                        TextButton(onClick = onClearTranscript, enabled = transcriptText.isNotBlank() && !isTranscribing) {
+                            Text("Clear", fontSize = 11.sp, color = Color(0xFFFCA5A5))
+                        }
+                    }
                 }
             }
 
