@@ -1150,6 +1150,7 @@ Instructions:
             bubbleState.value = BubbleState.PROCESSING_AI
             liveCaptions.value = "Finding the latest question and preparing an answer using your task instructions..."
             val prompt = """
+TASK_AWARE_TRANSCRIPT_ANSWER:
 You are answering a question captured in a live transcript.
 
 FULL TRANSCRIPT:
