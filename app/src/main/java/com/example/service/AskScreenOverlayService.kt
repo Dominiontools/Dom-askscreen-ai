@@ -718,7 +718,7 @@ class AskScreenOverlayService : Service() {
             sessionMessages.value = sessionMessages.value + userMsg
 
             val answerStyle = "Reply in exactly one of these formats. The very first thing in your reply must be the tag. " +
-                "[OBJ] = multiple-choice question(s). After the tag give ONLY the correct option for each question, one per line, as 'A. option text', in screen order. No explanation at all. " +
+                "[OBJ] = multiple-choice question(s). First read the question wording carefully. If it says choose/select one, return exactly one best correct option. If it says choose/select all that apply, or the question clearly permits multiple answers, return EVERY option that is independently correct (for example, A. ... and C. ...), one per line, in screen order. Never omit a second correct option, and never add extra options that are not supported. After the tag give ONLY the option letter and answer text for each required answer, with no explanation. " +
                 "[THEORY] = a question that needs a written answer (theory, essay, short answer, fill in the blank). After the tag give ONLY the direct answer, straight to the point, nothing else. " +
                 "[INFO] = anything else. After the tag start with 'I see: ' and say briefly what is on the screen, then answer any question or task you notice. " +
                 "Do not guess unreadable text."
