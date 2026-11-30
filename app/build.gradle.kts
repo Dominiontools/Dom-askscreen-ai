@@ -120,6 +120,9 @@ dependencies {
   implementation(libs.logging.interceptor)
   implementation(libs.moshi.kotlin)
   implementation(libs.okhttp)
+  // Offline speech recognition for on-device microphone and playback transcription.
+  implementation("net.java.dev.jna:jna:5.18.1@aar")
+  implementation("com.alphacephei:vosk-android:0.3.75@aar")
   // implementation(libs.play.services.location)
   implementation(libs.retrofit)
   testImplementation(libs.androidx.compose.ui.test.junit4)
