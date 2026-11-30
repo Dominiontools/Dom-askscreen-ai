@@ -61,6 +61,37 @@ class AskScreenRepository(private val context: Context) {
 
     fun searchHistory(query: String): Flow<List<HistoryEntity>> = historyDao.searchHistory(query)
 
+    /**
+     * Applies the user's saved task instructions consistently to every AI request.
+     * Normal AI remains unchanged unless Specific Task Mode is explicitly enabled.
+     */
+    private fun applySpecificTaskMode(prompt: String): String {
+        if (!prefs.isSpecificTaskModeEnabled) return prompt
+
+        val taskName = prefs.specificTaskName.trim()
+        val instructions = prefs.specificTaskInstructions.trim()
+        val isInterviewPractice = taskName.contains("interview", ignoreCase = true)
+
+        val taskContext = buildString {
+            append("SPECIFIC TASK MODE IS ENABLED. Treat the following as the user's task context for this request. ")
+            append("Apply it consistently to the current question and relevant follow-ups. ")
+            append("Do not ignore the task instructions; do not invent platform rules or claim actions you did not perform. ")
+            if (taskName.isNotBlank()) append("\nTASK OR SUBJECT: ").append(taskName)
+            if (instructions.isNotBlank()) append("\nUSER'S TASK INSTRUCTIONS:\n").append(instructions)
+            if (isInterviewPractice) {
+                append("\nINTERVIEW PRACTICE FLOW: Conduct a realistic practice interview one question at a time. ")
+                append("If the conversation has not started, ask only the first relevant interview question. ")
+                append("After the user answers, assess that answer against the supplied instructions, give concise constructive feedback, ")
+                append("and then ask exactly one next interview question. Wait for the user's response before continuing. ")
+                append("Do not list several interview questions together or answer on the user's behalf.")
+            }
+            append("\nIf the task instructions do not apply to the current request, answer the request normally without forcing an unrelated format.")
+            append("\n\nCURRENT USER REQUEST:\n")
+            append(prompt)
+        }
+        return taskContext
+    }
+
     suspend fun deleteHistory(item: HistoryEntity) = historyDao.deleteHistory(item)
 
     suspend fun clearHistory() = historyDao.clearAllHistory()
@@ -86,8 +117,9 @@ class AskScreenRepository(private val context: Context) {
             if (backendUrl.isBlank() || !backendUrl.startsWith("https://")) {
                 throw Exception("BACKEND_UNAVAILABLE: AskScreen could not load its central server configuration. Please try again.")
             }
+            val requestPrompt = applySpecificTaskMode(prompt)
             val answerText = callCustomBackend(
-                backendUrl = backendUrl, prompt = prompt, model = selectedModel,
+                backendUrl = backendUrl, prompt = requestPrompt, model = selectedModel,
                 queryType = queryType, images = images, audioBase64 = audioBase64,
                 audioMimeType = audioMimeType, files = files, chatHistory = chatHistory,
                 idToken = user.getIdToken(false).await().token
