@@ -1057,11 +1057,17 @@ Instructions:
             showAnswerWindow()
             liveCaptions.value = "Preparing offline speech recognition..."
             try {
+                var lastProgressMegabyte = -1L
                 val modelDirectory = voskModelManager.ensureModel { downloaded, total ->
-                    serviceScope.launch {
-                        val downloadedMb = downloaded / (1024 * 1024)
-                        val totalText = if (total > 0) " / ${total / (1024 * 1024)} MB" else ""
-                        liveCaptions.value = "Downloading offline English model: $downloadedMb$totalText"
+                    val downloadedMb = downloaded / (1024 * 1024)
+                    // The downloader reports each network chunk; update the UI at most once
+                    // per MB so a 40 MB download cannot queue thousands of Main-thread jobs.
+                    if (downloadedMb != lastProgressMegabyte || (total > 0 && downloaded >= total)) {
+                        lastProgressMegabyte = downloadedMb
+                        serviceScope.launch {
+                            val totalText = if (total > 0) " / ${total / (1024 * 1024)} MB" else ""
+                            liveCaptions.value = "Downloading offline English model: $downloadedMb$totalText"
+                        }
                     }
                 }
                 // Reserve one transcription use only after the offline model is ready.
