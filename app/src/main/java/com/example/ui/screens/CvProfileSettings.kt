@@ -34,13 +34,13 @@ fun CvProfileSettings() {
     val scope = rememberCoroutineScope()
     var cvName by remember { mutableStateOf(prefs.cvFileName) }
     var busy by remember { mutableStateOf(false) }
-    var error by remember { mutableStateOf("") }
+    var errorMessage by remember { mutableStateOf("") }
 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         if (uri != null) {
             scope.launch {
                 busy = true
-                error = ""
+                errorMessage = ""
                 try {
                     val saved = withContext(Dispatchers.IO) {
                         val mime = context.contentResolver.getType(uri).orEmpty()
@@ -56,7 +56,7 @@ fun CvProfileSettings() {
                         require(allowed) { "Choose a PDF, DOCX, JPG or PNG CV." }
                         val target = File(context.filesDir, "user-cv-reference")
                         val input = context.contentResolver.openInputStream(uri)
-                            ?: error("Could not open the selected CV.")
+                            ?: kotlin.error("Could not open the selected CV.")
                         input.use { source -> target.outputStream().use { sink -> source.copyTo(sink) } }
                         require(target.length() in 1..(10L * 1024L * 1024L)) { "CV must be smaller than 10 MB." }
                         Triple(target.name, name, mime.ifBlank {
@@ -74,7 +74,7 @@ fun CvProfileSettings() {
                     cvName = saved.second
                     Toast.makeText(context, "CV saved on this device.", Toast.LENGTH_SHORT).show()
                 } catch (e: Exception) {
-                    error = e.message ?: "Could not save CV."
+                    errorMessage = e.message ?: "Could not save CV."
                     Toast.makeText(context, error, Toast.LENGTH_LONG).show()
                 } finally { busy = false }
             }
@@ -105,7 +105,7 @@ fun CvProfileSettings() {
             } else {
                 Text("No CV uploaded yet.", fontSize = 12.sp, color = Slate400)
             }
-            if (error.isNotBlank()) Text(error, color = MaterialTheme.colorScheme.error, fontSize = 11.sp)
+            if (error.isNotBlank()) Text(errorMessage, color = MaterialTheme.colorScheme.error, fontSize = 11.sp)
             Spacer(Modifier.height(10.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                 OutlinedButton(
