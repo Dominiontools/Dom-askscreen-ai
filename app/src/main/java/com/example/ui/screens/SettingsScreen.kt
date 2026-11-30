@@ -54,6 +54,8 @@ fun SettingsScreen() {
     var isAutoSubmit by remember { mutableStateOf(prefs.isAutoSubmitEnabled) }
     var monitorInterval by remember { mutableFloatStateOf(prefs.autoMonitorIntervalMs.toFloat() / 1000f) }
     var audioLanguageTag by remember { mutableStateOf(prefs.audioLanguageTag) }
+    var isClassroomPrivacyMode by remember { mutableStateOf(prefs.isClassroomPrivacyMode) }
+    var isInvisiblePresentationMode by remember { mutableStateOf(prefs.isInvisiblePresentationMode) }
     var isSpecificTaskMode by remember { mutableStateOf(prefs.isSpecificTaskModeEnabled) }
     var specificTaskName by remember { mutableStateOf(prefs.specificTaskName) }
     var specificTaskInstructions by remember { mutableStateOf(prefs.specificTaskInstructions) }
@@ -78,20 +80,50 @@ fun SettingsScreen() {
 
         Spacer(modifier = Modifier.height(12.dp))
 
-        SettingsCard(title = "Screen Sharing Visibility", icon = Icons.Default.Visibility) {
-            Text(
-                "AskScreen stays visible while you are on calls, sharing your screen, or recording. Your bubble and answer window may be visible to people watching the shared screen or recording.",
-                fontSize = 12.sp,
-                color = Color.White,
-                lineHeight = 17.sp
-            )
-            Spacer(modifier = Modifier.height(8.dp))
-            Text(
-                "Android and some calling or meeting apps can still restrict floating windows or protected content.",
-                fontSize = 10.sp,
-                color = Slate400,
-                lineHeight = 15.sp
-            )
+        SettingsCard(title = "Screen Display Modes", icon = Icons.Default.Visibility) {
+            Text("Choose how AskScreen behaves while presenting your phone.", fontSize = 12.sp, color = Slate300)
+            Spacer(modifier = Modifier.height(10.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Visible Mode", fontSize = 13.sp, color = Color.White, fontWeight = FontWeight.SemiBold)
+                    Text("Show the bubble and answer window to viewers.", fontSize = 11.sp, color = Slate400)
+                }
+                Switch(checked = !isClassroomPrivacyMode && !isInvisiblePresentationMode, onCheckedChange = { enabled ->
+                    if (enabled) {
+                        isClassroomPrivacyMode = false; prefs.isClassroomPrivacyMode = false
+                        isInvisiblePresentationMode = false; prefs.isInvisiblePresentationMode = false
+                        (context as? com.example.MainActivity)?.refreshWindowProtection()
+                        AskScreenOverlayService.refreshWindowProtection()
+                    }
+                }, colors = SwitchDefaults.colors(checkedTrackColor = ElectricCyan))
+            }
+            HorizontalDivider(color = Slate800, modifier = Modifier.padding(vertical = 8.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Invisible Presentation Mode", fontSize = 13.sp, color = Color.White, fontWeight = FontWeight.SemiBold)
+                    Text("Keep AskScreen usable locally while supported sharing hides its windows.", fontSize = 11.sp, color = Slate400)
+                }
+                Switch(checked = isInvisiblePresentationMode, onCheckedChange = { enabled ->
+                    isInvisiblePresentationMode = enabled; prefs.isInvisiblePresentationMode = enabled
+                    if (enabled) { isClassroomPrivacyMode = false; prefs.isClassroomPrivacyMode = false }
+                    (context as? com.example.MainActivity)?.refreshWindowProtection()
+                    AskScreenOverlayService.refreshWindowProtection()
+                }, colors = SwitchDefaults.colors(checkedTrackColor = ElectricCyan))
+            }
+            HorizontalDivider(color = Slate800, modifier = Modifier.padding(vertical = 8.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Classroom Mode", fontSize = 13.sp, color = Color.White, fontWeight = FontWeight.SemiBold)
+                    Text("Use Android secure-window protection during supported sharing.", fontSize = 11.sp, color = Slate400)
+                }
+                Switch(checked = isClassroomPrivacyMode, onCheckedChange = { enabled ->
+                    isClassroomPrivacyMode = enabled; prefs.isClassroomPrivacyMode = enabled
+                    if (enabled) { isInvisiblePresentationMode = false; prefs.isInvisiblePresentationMode = false }
+                    (context as? com.example.MainActivity)?.refreshWindowProtection()
+                    AskScreenOverlayService.refreshWindowProtection()
+                }, colors = SwitchDefaults.colors(checkedTrackColor = ElectricCyan))
+            }
+            Text("Android and meeting apps differ; some restrictions cannot be overridden.", fontSize = 10.sp, color = Slate400)
         }
 
         Spacer(modifier = Modifier.height(16.dp))
