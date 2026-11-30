@@ -1050,18 +1050,6 @@ Instructions:
             bubbleState.value = BubbleState.LISTENING_AUDIO
             showAnswerWindow()
             liveCaptions.value = "Preparing offline speech recognition..."
-            val usage = repository.recordTranscriptionUse()
-            if (usage.isFailure) {
-                val message = usage.exceptionOrNull()?.message.orEmpty()
-                liveCaptions.value = when {
-                    message.startsWith("SUBSCRIPTION_REQUIRED") -> "Your available transcription uses are finished. Open Account to review your plan."
-                    message.startsWith("SIGN_IN_REQUIRED") -> "Please sign in to use transcription."
-                    else -> "Transcription use could not be verified. Check your connection and try again."
-                }
-                bubbleState.value = BubbleState.ERROR
-                return@launch
-            }
-
             try {
                 val modelDirectory = voskModelManager.ensureModel { downloaded, total ->
                     serviceScope.launch {
@@ -1069,6 +1057,18 @@ Instructions:
                         val totalText = if (total > 0) " / ${total / (1024 * 1024)} MB" else ""
                         liveCaptions.value = "Downloading offline English model: $downloadedMb$totalText"
                     }
+                }
+                // Reserve one transcription use only after the offline model is ready.
+                val usage = repository.recordTranscriptionUse()
+                if (usage.isFailure) {
+                    val message = usage.exceptionOrNull()?.message.orEmpty()
+                    liveCaptions.value = when {
+                        message.startsWith("SUBSCRIPTION_REQUIRED") -> "Your available transcription uses are finished. Open Account to review your plan."
+                        message.startsWith("SIGN_IN_REQUIRED") -> "Please sign in to use transcription."
+                        else -> "Transcription use could not be verified. Check your connection and try again."
+                    }
+                    bubbleState.value = BubbleState.ERROR
+                    return@launch
                 }
                 val projection = screenCaptureManager.getMediaProjection()
                     ?: throw IllegalStateException("Screen/audio capture permission expired. Please start again.")
