@@ -138,8 +138,9 @@ class VoskPlaybackTranscriber {
         running.set(false)
         val recorder = audioRecord
         audioRecord = null
+        // stop() unblocks AudioRecord.read(); the worker owns release() in its finally
+        // block, avoiding concurrent/double release of the native recorder.
         try { recorder?.stop() } catch (_: Exception) { }
-        try { recorder?.release() } catch (_: Exception) { }
         val executor = worker
         worker = null
         executor?.shutdownNow()
