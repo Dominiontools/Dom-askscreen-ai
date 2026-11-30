@@ -1040,6 +1040,12 @@ Instructions:
             bubbleState.value = BubbleState.ERROR
             return
         }
+        // Playback capture requires RECORD_AUDIO permission on Android, even though
+        // this path captures app playback and never reads microphone input.
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            startActivity(ScreenCaptureActivity.createIntent(this, ScreenCaptureActivity.ACTION_START_PLAYBACK))
+            return
+        }
         if (!screenCaptureManager.hasMediaProjection()) {
             val intent = ScreenCaptureActivity.createIntent(this, ScreenCaptureActivity.ACTION_START_PLAYBACK)
             startActivity(intent)
