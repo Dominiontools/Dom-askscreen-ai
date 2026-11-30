@@ -129,6 +129,10 @@ class AskScreenOverlayService : Service() {
     private val bubbleState = MutableStateFlow(BubbleState.IDLE)
     private val sessionMessages = MutableStateFlow<List<ChatMessage>>(emptyList())
     private val liveCaptions = MutableStateFlow("")
+    private val transcriptText = MutableStateFlow("")
+    private val transcriptPartial = MutableStateFlow("")
+    @Volatile private var transcriptRecording = false
+    private val transcriptFile by lazy { java.io.File(filesDir, "continuous-transcript.txt") }
     private val currentPreset = MutableStateFlow(WindowSizePreset.MEDIUM)
     private var isBubbleVisible = true
     private var isAnswerWindowVisible = false
@@ -204,6 +208,7 @@ class AskScreenOverlayService : Service() {
         com.example.util.configureAppCheck(this)
         windowManager = getSystemService(Context.WINDOW_SERVICE) as WindowManager
         prefs = PreferencesManager(this)
+        transcriptText.value = runCatching { transcriptFile.takeIf { it.isFile }?.readText().orEmpty() }.getOrDefault("")
         repository = AskScreenRepository(this)
         screenCaptureManager = ScreenCaptureManager(this)
         audioCaptureManager = AudioCaptureManager(this)
@@ -498,6 +503,8 @@ class AskScreenOverlayService : Service() {
                 val captions by liveCaptions.collectAsState()
                 val isSpeaking by ttsManager.isSpeaking.collectAsState()
                 val presetState by currentPreset.collectAsState()
+                val transcript by transcriptText.collectAsState()
+                val partialTranscript by transcriptPartial.collectAsState()
 
                 FloatingAnswerWindow(
                     messages = msgs,
@@ -563,6 +570,15 @@ class AskScreenOverlayService : Service() {
                             }
                         }
                     },
+                    transcriptText = transcript,
+                    transcriptPartial = partialTranscript,
+                    isTranscribing = transcriptRecording,
+                    onStartTranscription = { resumeTranscriptCapture() },
+                    onPauseTranscription = { pauseTranscriptCapture() },
+                    onCopyTranscript = { copyAllTranscript() },
+                    onClearTranscript = { clearTranscript() },
+                    onFinishTranscript = { finishTranscript() },
+                    onAnswerTranscript = { answerFromTranscript() },
                     onPickFile = {
                         val intent = Intent(this@AskScreenOverlayService, MainActivity::class.java).apply {
                             action = "com.example.action.PICK_FILE"
@@ -1059,16 +1075,119 @@ Instructions:
      * and other languages depends on the installed Android recognition provider.
      */
 
+    private fun appendTranscriptSegment(segment: String) {
+        val clean = segment.trim()
+        if (clean.isBlank()) return
+        val current = transcriptText.value.trim()
+        val currentWords = current.split(Regex("\\s+")).filter { it.isNotBlank() }
+        val newWords = clean.split(Regex("\\s+")).filter { it.isNotBlank() }
+        val normalizedCurrent = currentWords.map { it.lowercase().replace(Regex("[^\\p{L}\\p{N}]"), "") }
+        val normalizedNew = newWords.map { it.lowercase().replace(Regex("[^\\p{L}\\p{N}]"), "") }
+        if (normalizedCurrent.joinToString(" ").contains(normalizedNew.joinToString(" "))) return
+        var overlap = 0
+        for (count in minOf(12, currentWords.size, newWords.size) downTo 1) {
+            if (normalizedCurrent.takeLast(count) == normalizedNew.take(count)) { overlap = count; break }
+        }
+        val merged = (currentWords + newWords.drop(overlap)).joinToString(" ").take(180_000)
+        transcriptText.value = merged
+        serviceScope.launch(Dispatchers.IO) {
+            runCatching { transcriptFile.writeText(merged) }
+        }
+    }
+
+    private fun copyAllTranscript() {
+        val text = transcriptText.value.trim()
+        if (text.isBlank()) return
+        val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        clipboard.setPrimaryClip(ClipData.newPlainText("AskScreen AI transcript", text))
+        Toast.makeText(this, "Complete transcript copied", Toast.LENGTH_SHORT).show()
+    }
+
+    private fun clearTranscript() {
+        if (transcriptRecording) return
+        transcriptText.value = ""
+        transcriptPartial.value = ""
+        runCatching { transcriptFile.delete() }
+        Toast.makeText(this, "Transcript cleared", Toast.LENGTH_SHORT).show()
+    }
+
+    private fun finishTranscript() {
+        if (transcriptRecording) pauseTranscriptCapture()
+        transcriptPartial.value = ""
+        liveCaptions.value = "Transcript saved on this device. You can copy it or start a new transcript."
+    }
+
+    private fun pauseTranscriptCapture() {
+        if (!transcriptRecording) return
+        microphoneTranscriber.stop()
+        playbackTranscriber.stop()
+        microphoneTranscriptionRunning = false
+        playbackTranscriptionRunning = false
+        transcriptRecording = false
+        transcriptPartial.value = ""
+        disableMicrophoneForegroundType()
+        bubbleState.value = BubbleState.IDLE
+        liveCaptions.value = "Transcription paused. Your transcript is محفوظ and ready to resume."
+    }
+
+    private fun resumeTranscriptCapture() {
+        // Resume the existing document. The selected source determines which capture path is started.
+        if (microphoneTranscriptionRunning || playbackTranscriptionRunning) return
+        startTranscribeAudioAction()
+    }
+
+    private fun answerFromTranscript() {
+        val transcript = transcriptText.value.trim()
+        if (transcript.isBlank()) {
+            Toast.makeText(this, "There is no transcript to answer yet.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        serviceScope.launch {
+            bubbleState.value = BubbleState.PROCESSING_AI
+            liveCaptions.value = "Finding the latest question and preparing an answer using your task instructions..."
+            val prompt = """
+You are answering a question captured in a live transcript.
+
+FULL TRANSCRIPT:
+$transcript
+
+Your task:
+- Identify the latest complete, clear question asked by the other speaker.
+- Do not answer the user's own spoken statements unless they are clearly the question being asked.
+- Answer that question directly.
+- If Specific Task Mode is enabled, strictly apply the saved task name and instructions to the answer. For example, if the task says to introduce yourself professionally, formulate the answer as a suitable professional self-introduction in response to the transcribed interview question.
+- If Specific Task Mode is disabled, answer the question normally.
+- Do not invent personal facts about the user. If a task requires personal details not present in the instructions or transcript, use a natural fill-in placeholder or explain what detail is needed.
+- If no clear question is present, say: "I couldn't identify a clear question in the transcript yet."
+- Do not rewrite, clear, or modify the transcript.
+""".trimIndent()
+            val result = repository.askScreenAi(
+                prompt = prompt,
+                queryType = QueryType.TEXT,
+                chatHistory = sessionMessages.value
+            )
+            result.onSuccess { answer ->
+                sessionMessages.value = sessionMessages.value + ChatMessage(
+                    role = "model",
+                    text = answer.trim(),
+                    queryType = QueryType.TEXT
+                )
+                bubbleState.value = BubbleState.IDLE
+                liveCaptions.value = "Answer generated from the transcript using your active task settings."
+                if (prefs.isTtsEnabled) ttsManager.speak(answer, prefs.ttsSpeed)
+            }.onFailure { error ->
+                appendRequestFailure(error, QueryType.TEXT, "I could not answer the transcribed question.")
+            }
+        }
+    }
+
     /**
      * Captures permitted audio played by other apps and transcribes it locally.
      * This does not use the microphone and does not pause media playback.
      */
     fun startPlaybackTranscriptionAction() {
         if (playbackTranscriptionRunning) {
-            playbackTranscriber.stop()
-            playbackTranscriptionRunning = false
-            bubbleState.value = BubbleState.IDLE
-            liveCaptions.value = "Phone-audio transcription stopped."
+            pauseTranscriptCapture()
             return
         }
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
@@ -1122,20 +1241,19 @@ Instructions:
                     ?: throw IllegalStateException("Screen/audio capture permission expired. Please start again.")
                 liveCaptions.value = "Listening to permitted phone playback. Media will keep playing; tap Transcribe Phone Audio again to stop."
                 playbackTranscriptionRunning = true
+                transcriptRecording = true
                 playbackTranscriber.start(
                     projection = projection,
                     modelDirectory = modelDirectory,
                     onText = { text, partial ->
                         serviceScope.launch {
                             if (partial) {
-                                liveCaptions.value = "Live phone audio: $text"
+                                transcriptPartial.value = text
+                                liveCaptions.value = "Transcribing phone audio..."
                             } else {
-                                sessionMessages.value = sessionMessages.value + ChatMessage(
-                                    role = "user",
-                                    text = "📝 Phone audio transcript: $text",
-                                    queryType = QueryType.TRANSCRIPTION
-                                )
-                                liveCaptions.value = "Transcript captured. Continuing to listen..."
+                                appendTranscriptSegment(text)
+                                transcriptPartial.value = ""
+                                liveCaptions.value = "Transcript updated. Continuing to listen..."
                             }
                         }
                     },
@@ -1157,11 +1275,7 @@ Instructions:
 
     fun startTranscribeAudioAction() {
         if (microphoneTranscriptionRunning) {
-            microphoneTranscriber.stop()
-            microphoneTranscriptionRunning = false
-            disableMicrophoneForegroundType()
-            bubbleState.value = BubbleState.IDLE
-            liveCaptions.value = "Microphone transcription stopped."
+            pauseTranscriptCapture()
             return
         }
         if (!enableMicrophoneForegroundType()) return
@@ -1204,19 +1318,18 @@ Instructions:
 
                 liveCaptions.value = "Listening continuously with offline transcription. It can run for 30 minutes or longer; tap Transcribe again to stop."
                 microphoneTranscriptionRunning = true
+                transcriptRecording = true
                 microphoneTranscriber.start(
                     modelDirectory = modelDirectory,
                     onText = { text, partial ->
                         serviceScope.launch {
                             if (partial) {
-                                liveCaptions.value = "Live transcription: $text"
+                                transcriptPartial.value = text
+                                liveCaptions.value = "Transcribing microphone audio..."
                             } else if (text.isNotBlank()) {
-                                sessionMessages.value = sessionMessages.value + ChatMessage(
-                                    role = "user",
-                                    text = "📝 Transcript: $text",
-                                    queryType = QueryType.TRANSCRIPTION
-                                )
-                                liveCaptions.value = "Transcript captured. Continuing to listen..."
+                                appendTranscriptSegment(text)
+                                transcriptPartial.value = ""
+                                liveCaptions.value = "Transcript updated. Continuing to listen..."
                             }
                         }
                     },
