@@ -25,6 +25,7 @@ fun FloatingQuickActionMenu(
     onReadScreen: () -> Unit,
     onListenScreen: () -> Unit,
     onTranscribeAudio: () -> Unit,
+    onTranscribePlayback: () -> Unit,
     onReadAndListen: () -> Unit,
     onSelectRegion: () -> Unit,
     onOpenMainApp: () -> Unit,
@@ -87,6 +88,13 @@ fun FloatingQuickActionMenu(
                 subtitle = "Write down speech only — no answers",
                 iconTint = Color(0xFF22C55E),
                 onClick = onTranscribeAudio
+            )
+            MenuItem(
+                icon = Icons.Default.GraphicEq,
+                title = "Transcribe Phone Audio",
+                subtitle = "Capture app playback without pausing it",
+                iconTint = Color(0xFF38BDF8),
+                onClick = onTranscribePlayback
             )
             MenuItem(
                 icon = Icons.Default.SmartDisplay,
