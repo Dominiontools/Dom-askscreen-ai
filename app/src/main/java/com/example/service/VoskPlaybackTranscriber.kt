@@ -21,7 +21,8 @@ import java.util.concurrent.atomic.AtomicBoolean
  */
 class VoskPlaybackTranscriber {
     private val running = AtomicBoolean(false)
-    private var worker: ExecutorService? = null
+    @Volatile private var activeSession: AtomicBoolean? = null
+    @Volatile private var worker: ExecutorService? = null
     @Volatile private var audioRecord: AudioRecord? = null
 
     fun start(
@@ -40,6 +41,8 @@ class VoskPlaybackTranscriber {
         }
         if (!running.compareAndSet(false, true)) return
 
+        val sessionRunning = AtomicBoolean(true)
+        activeSession = sessionRunning
         val sessionExecutor = Executors.newSingleThreadExecutor()
         worker = sessionExecutor
         sessionExecutor.execute {
@@ -82,7 +85,7 @@ class VoskPlaybackTranscriber {
                     }
 
                     val buffer = ByteArray(maxOf(minimumBuffer, 4096))
-                    while (running.get()) {
+                    while (sessionRunning.get()) {
                         val count = recorder.read(buffer, 0, buffer.size)
                         if (count > 0) {
                             if (recognizer.acceptWaveForm(buffer, count)) {
@@ -98,7 +101,7 @@ class VoskPlaybackTranscriber {
                         emitText(recognizer.finalResult, false, onText)
                     }
                 } catch (error: Exception) {
-                    if (running.get()) {
+                    if (sessionRunning.get()) {
                         Log.e(TAG, "Internal playback transcription failed", error)
                         onError(
                             error.message?.takeIf { it.isNotBlank() }
@@ -106,8 +109,12 @@ class VoskPlaybackTranscriber {
                         )
                     }
                 } finally {
-                    running.set(false)
-                    audioRecord = null
+                    sessionRunning.set(false)
+                    if (activeSession === sessionRunning) {
+                        activeSession = null
+                        running.set(false)
+                    }
+                    if (audioRecord === recorder) audioRecord = null
                     try { recorder?.stop() } catch (_: Exception) { }
                     try { recorder?.release() } catch (_: Exception) { }
                     try { recognizer?.close() } catch (_: Exception) { }
@@ -120,6 +127,8 @@ class VoskPlaybackTranscriber {
 
     @Synchronized
     fun stop() {
+        activeSession?.set(false)
+        activeSession = null
         running.set(false)
         val recorder = audioRecord
         audioRecord = null
