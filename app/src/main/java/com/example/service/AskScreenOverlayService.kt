@@ -1098,7 +1098,8 @@ Instructions:
     }
 
     private fun copyAllTranscript() {
-        val text = transcriptText.value.trim()
+        val text = listOf(transcriptText.value.trim(), transcriptPartial.value.trim())
+            .filter { it.isNotBlank() }.joinToString(" ").trim()
         if (text.isBlank()) return
         val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
         clipboard.setPrimaryClip(ClipData.newPlainText("AskScreen AI transcript", text))
@@ -1141,7 +1142,8 @@ Instructions:
     }
 
     private fun answerFromTranscript() {
-        val transcript = transcriptText.value.trim()
+        val transcript = listOf(transcriptText.value.trim(), transcriptPartial.value.trim())
+            .filter { it.isNotBlank() }.joinToString(" ").trim()
         if (transcript.isBlank()) {
             Toast.makeText(this, "There is no transcript to answer yet.", Toast.LENGTH_SHORT).show()
             return
