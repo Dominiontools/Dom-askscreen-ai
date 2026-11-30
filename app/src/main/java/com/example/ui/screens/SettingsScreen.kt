@@ -54,6 +54,9 @@ fun SettingsScreen() {
     var isAutoSubmit by remember { mutableStateOf(prefs.isAutoSubmitEnabled) }
     var monitorInterval by remember { mutableFloatStateOf(prefs.autoMonitorIntervalMs.toFloat() / 1000f) }
     var audioLanguageTag by remember { mutableStateOf(prefs.audioLanguageTag) }
+    var isSpecificTaskMode by remember { mutableStateOf(prefs.isSpecificTaskModeEnabled) }
+    var specificTaskName by remember { mutableStateOf(prefs.specificTaskName) }
+    var specificTaskInstructions by remember { mutableStateOf(prefs.specificTaskInstructions) }
 
     var isTestingConnection by remember { mutableStateOf(false) }
 
@@ -278,6 +281,67 @@ fun SettingsScreen() {
                     inactiveTrackColor = Slate800
                 )
             )
+        }
+
+        Spacer(modifier = Modifier.height(16.dp))
+
+        // SPECIFIC TASK MODE — separate from accessibility practice automation.
+        SettingsCard(title = "Specific Task Mode", icon = Icons.Default.TrackChanges) {
+            Text(
+                "Focus the AI on one subject, platform task, or interview workflow while you use other apps. This does not control or submit answers.",
+                fontSize = 11.sp, color = Slate300, lineHeight = 16.sp
+            )
+            Spacer(modifier = Modifier.height(10.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("Enable Specific Task Mode", fontSize = 13.sp, color = Color.White, fontWeight = FontWeight.Medium)
+                    Text("Off by default. When off, AI answers normally.", fontSize = 11.sp, color = Slate400)
+                }
+                Switch(
+                    checked = isSpecificTaskMode,
+                    onCheckedChange = {
+                        isSpecificTaskMode = it
+                        prefs.isSpecificTaskModeEnabled = it
+                    },
+                    colors = SwitchDefaults.colors(checkedTrackColor = ElectricCyan)
+                )
+            }
+            if (isSpecificTaskMode) {
+                Spacer(modifier = Modifier.height(10.dp))
+                OutlinedTextField(
+                    value = specificTaskName,
+                    onValueChange = {
+                        specificTaskName = it.take(120)
+                        prefs.specificTaskName = it
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("Task or subject") },
+                    placeholder = { Text("e.g. History, customer support interview") },
+                    singleLine = true
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                OutlinedTextField(
+                    value = specificTaskInstructions,
+                    onValueChange = {
+                        specificTaskInstructions = it.take(6000)
+                        prefs.specificTaskInstructions = it
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("Your task instructions") },
+                    placeholder = { Text("Paste platform rules, answer format, interview guidance, or evaluation criteria") },
+                    minLines = 3,
+                    maxLines = 7
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(
+                    "For interview practice, write that the assistant should ask one question, wait for your response, give feedback, and then ask the next question.",
+                    fontSize = 10.sp, color = Slate400, lineHeight = 15.sp
+                )
+            }
         }
 
         Spacer(modifier = Modifier.height(16.dp))
