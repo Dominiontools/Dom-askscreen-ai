@@ -240,6 +240,21 @@ fun HomeScreen(
 
         Spacer(modifier = Modifier.height(20.dp))
 
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(14.dp),
+            color = Slate900,
+            border = BorderStroke(1.dp, Slate800),
+            onClick = onNavigateToSettings
+        ) {
+            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("DISPLAY MODES & TASK MODE", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = ElectricCyan, letterSpacing = 1.sp)
+                Text("Visible • Invisible • Classroom", fontSize = 14.sp, color = Color.White, fontWeight = FontWeight.SemiBold)
+                Text("Open Settings to choose a display mode and configure Specific Task Mode.", fontSize = 11.sp, color = Slate400, lineHeight = 16.sp)
+            }
+        }
+        Spacer(modifier = Modifier.height(12.dp))
+
         // PERMISSION CHECKLIST CARD
         Text(
             text = "SETUP & PERMISSIONS",
