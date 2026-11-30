@@ -107,6 +107,12 @@ class VoskPlaybackTranscriber {
                             error.message?.takeIf { it.isNotBlank() }
                                 ?: "Internal audio could not be captured. The playing app may block playback capture."
                         )
+                    } else {
+                        // A user stop can interrupt AudioRecord.read(); flush any final
+                        // recognized words instead of silently dropping the last phrase.
+                        runCatching {
+                            recognizer?.let { emitText(it.finalResult, false, onText) }
+                        }
                     }
                 } finally {
                     sessionRunning.set(false)
