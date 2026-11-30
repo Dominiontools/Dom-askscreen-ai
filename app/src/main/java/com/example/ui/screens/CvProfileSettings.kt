@@ -75,7 +75,7 @@ fun CvProfileSettings() {
                     Toast.makeText(context, "CV saved on this device.", Toast.LENGTH_SHORT).show()
                 } catch (e: Exception) {
                     errorMessage = e.message ?: "Could not save CV."
-                    Toast.makeText(context, error, Toast.LENGTH_LONG).show()
+                    Toast.makeText(context, errorMessage, Toast.LENGTH_LONG).show()
                 } finally { busy = false }
             }
         }
@@ -105,7 +105,7 @@ fun CvProfileSettings() {
             } else {
                 Text("No CV uploaded yet.", fontSize = 12.sp, color = Slate400)
             }
-            if (error.isNotBlank()) Text(errorMessage, color = MaterialTheme.colorScheme.error, fontSize = 11.sp)
+            if (errorMessage.isNotBlank()) Text(errorMessage, color = MaterialTheme.colorScheme.error, fontSize = 11.sp)
             Spacer(Modifier.height(10.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                 OutlinedButton(
