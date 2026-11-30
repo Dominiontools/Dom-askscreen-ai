@@ -132,6 +132,8 @@ class AskScreenOverlayService : Service() {
     private val transcriptText = MutableStateFlow("")
     private val transcriptPartial = MutableStateFlow("")
     @Volatile private var transcriptRecording = false
+    private var transcriptSource = "MICROPHONE"
+    private var transcriptUsageReserved = false
     private val transcriptFile by lazy { java.io.File(filesDir, "continuous-transcript.txt") }
     private val currentPreset = MutableStateFlow(WindowSizePreset.MEDIUM)
     private var isBubbleVisible = true
@@ -1107,6 +1109,7 @@ Instructions:
         if (transcriptRecording) return
         transcriptText.value = ""
         transcriptPartial.value = ""
+        transcriptUsageReserved = false
         runCatching { transcriptFile.delete() }
         Toast.makeText(this, "Transcript cleared", Toast.LENGTH_SHORT).show()
     }
@@ -1131,9 +1134,10 @@ Instructions:
     }
 
     private fun resumeTranscriptCapture() {
-        // Resume the existing document. The selected source determines which capture path is started.
+        // Resume the same source and append to the existing document.
         if (microphoneTranscriptionRunning || playbackTranscriptionRunning) return
-        startTranscribeAudioAction()
+        if (transcriptSource == "PHONE_PLAYBACK") startPlaybackTranscriptionAction()
+        else startTranscribeAudioAction()
     }
 
     private fun answerFromTranscript() {
@@ -1186,6 +1190,7 @@ Your task:
      * This does not use the microphone and does not pause media playback.
      */
     fun startPlaybackTranscriptionAction() {
+        transcriptSource = "PHONE_PLAYBACK"
         if (playbackTranscriptionRunning) {
             pauseTranscriptCapture()
             return
@@ -1225,8 +1230,8 @@ Your task:
                         }
                     }
                 }
-                // Reserve one transcription use only after the offline model is ready.
-                val usage = repository.recordTranscriptionUse()
+                // A pause/resume continues the same billable session; reserve only once.
+                val usage = if (transcriptUsageReserved) Result.success(Unit) else repository.recordTranscriptionUse()
                 if (usage.isFailure) {
                     val message = usage.exceptionOrNull()?.message.orEmpty()
                     liveCaptions.value = when {
@@ -1237,6 +1242,7 @@ Your task:
                     bubbleState.value = BubbleState.ERROR
                     return@launch
                 }
+                transcriptUsageReserved = true
                 val projection = screenCaptureManager.getMediaProjection()
                     ?: throw IllegalStateException("Screen/audio capture permission expired. Please start again.")
                 liveCaptions.value = "Listening to permitted phone playback. Media will keep playing; tap Transcribe Phone Audio again to stop."
@@ -1260,6 +1266,7 @@ Your task:
                     onError = { error ->
                         serviceScope.launch {
                             playbackTranscriptionRunning = false
+                            transcriptRecording = false
                             bubbleState.value = BubbleState.ERROR
                             liveCaptions.value = error
                         }
@@ -1274,6 +1281,7 @@ Your task:
     }
 
     fun startTranscribeAudioAction() {
+        transcriptSource = "MICROPHONE"
         if (microphoneTranscriptionRunning) {
             pauseTranscriptCapture()
             return
@@ -1301,7 +1309,7 @@ Your task:
                         }
                     }
                 }
-                val usage = repository.recordTranscriptionUse()
+                val usage = if (transcriptUsageReserved) Result.success(Unit) else repository.recordTranscriptionUse()
                 if (usage.isFailure) {
                     val message = usage.exceptionOrNull()?.message.orEmpty()
                     liveCaptions.value = when {
@@ -1315,8 +1323,9 @@ Your task:
                     disableMicrophoneForegroundType()
                     return@launch
                 }
+                transcriptUsageReserved = true
 
-                liveCaptions.value = "Listening continuously with offline transcription. It can run for 30 minutes or longer; tap Transcribe again to stop."
+                liveCaptions.value = "Listening continuously with offline transcription. Pause to keep this transcript and resume later."
                 microphoneTranscriptionRunning = true
                 transcriptRecording = true
                 microphoneTranscriber.start(
@@ -1336,6 +1345,7 @@ Your task:
                     onError = { error ->
                         serviceScope.launch {
                             microphoneTranscriptionRunning = false
+                            transcriptRecording = false
                             disableMicrophoneForegroundType()
                             bubbleState.value = BubbleState.ERROR
                             liveCaptions.value = error
