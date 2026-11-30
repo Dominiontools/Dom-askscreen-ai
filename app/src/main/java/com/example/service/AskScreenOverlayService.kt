@@ -96,6 +96,9 @@ class AskScreenOverlayService : Service() {
     private lateinit var repository: AskScreenRepository
     private lateinit var screenCaptureManager: ScreenCaptureManager
     private lateinit var audioCaptureManager: AudioCaptureManager
+    private lateinit var voskModelManager: VoskOfflineModelManager
+    private val playbackTranscriber = VoskPlaybackTranscriber()
+    @Volatile private var playbackTranscriptionRunning = false
     private lateinit var ttsManager: TtsManager
 
     private val serviceScope = CoroutineScope(Dispatchers.Main + SupervisorJob())
@@ -196,6 +199,7 @@ class AskScreenOverlayService : Service() {
         repository = AskScreenRepository(this)
         screenCaptureManager = ScreenCaptureManager(this)
         audioCaptureManager = AudioCaptureManager(this)
+        voskModelManager = VoskOfflineModelManager(this)
         ttsManager = TtsManager(this)
         audioCaptureManager.onFatalRecognitionError = { message ->
             serviceScope.launch {
@@ -355,6 +359,10 @@ class AskScreenOverlayService : Service() {
                     onTranscribeAudio = {
                         hideQuickActionMenu()
                         startTranscribeAudioAction()
+                    },
+                    onTranscribePlayback = {
+                        hideQuickActionMenu()
+                        startPlaybackTranscriptionAction()
                     },
                     onReadAndListen = {
                         hideQuickActionMenu()
@@ -1014,6 +1022,91 @@ Instructions:
      * SpeechRecognizer uses the device language by default; availability of Yoruba
      * and other languages depends on the installed Android recognition provider.
      */
+
+    /**
+     * Captures permitted audio played by other apps and transcribes it locally.
+     * This does not use the microphone and does not pause media playback.
+     */
+    fun startPlaybackTranscriptionAction() {
+        if (playbackTranscriptionRunning) {
+            playbackTranscriber.stop()
+            playbackTranscriptionRunning = false
+            bubbleState.value = BubbleState.IDLE
+            liveCaptions.value = "Phone-audio transcription stopped."
+            return
+        }
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+            liveCaptions.value = "Phone-audio transcription requires Android 10 or later."
+            bubbleState.value = BubbleState.ERROR
+            return
+        }
+        if (!screenCaptureManager.hasMediaProjection()) {
+            val intent = ScreenCaptureActivity.createIntent(this, ScreenCaptureActivity.ACTION_START_PLAYBACK)
+            startActivity(intent)
+            return
+        }
+
+        serviceScope.launch {
+            bubbleState.value = BubbleState.LISTENING_AUDIO
+            showAnswerWindow()
+            liveCaptions.value = "Preparing offline speech recognition..."
+            val usage = repository.recordTranscriptionUse()
+            if (usage.isFailure) {
+                val message = usage.exceptionOrNull()?.message.orEmpty()
+                liveCaptions.value = when {
+                    message.startsWith("SUBSCRIPTION_REQUIRED") -> "Your available transcription uses are finished. Open Account to review your plan."
+                    message.startsWith("SIGN_IN_REQUIRED") -> "Please sign in to use transcription."
+                    else -> "Transcription use could not be verified. Check your connection and try again."
+                }
+                bubbleState.value = BubbleState.ERROR
+                return@launch
+            }
+
+            try {
+                val modelDirectory = voskModelManager.ensureModel { downloaded, total ->
+                    serviceScope.launch {
+                        val downloadedMb = downloaded / (1024 * 1024)
+                        val totalText = if (total > 0) " / ${total / (1024 * 1024)} MB" else ""
+                        liveCaptions.value = "Downloading offline English model: $downloadedMb$totalText"
+                    }
+                }
+                val projection = screenCaptureManager.getMediaProjection()
+                    ?: throw IllegalStateException("Screen/audio capture permission expired. Please start again.")
+                liveCaptions.value = "Listening to permitted phone playback. Media will keep playing; tap Transcribe Phone Audio again to stop."
+                playbackTranscriptionRunning = true
+                playbackTranscriber.start(
+                    projection = projection,
+                    modelDirectory = modelDirectory,
+                    onText = { text, partial ->
+                        serviceScope.launch {
+                            if (partial) {
+                                liveCaptions.value = "Live phone audio: $text"
+                            } else {
+                                sessionMessages.value = sessionMessages.value + ChatMessage(
+                                    role = "user",
+                                    text = "📝 Phone audio transcript: $text",
+                                    queryType = QueryType.TRANSCRIPTION
+                                )
+                                liveCaptions.value = "Transcript captured. Continuing to listen..."
+                            }
+                        }
+                    },
+                    onError = { error ->
+                        serviceScope.launch {
+                            playbackTranscriptionRunning = false
+                            bubbleState.value = BubbleState.ERROR
+                            liveCaptions.value = error
+                        }
+                    }
+                )
+            } catch (error: Exception) {
+                playbackTranscriptionRunning = false
+                bubbleState.value = BubbleState.ERROR
+                liveCaptions.value = error.message ?: "Offline phone-audio transcription could not start."
+            }
+        }
+    }
+
     fun startTranscribeAudioAction() {
         if (!enableMicrophoneForegroundType()) return
         serviceScope.launch {
@@ -1262,6 +1355,7 @@ Instructions:
             when (targetAction) {
                 ScreenCaptureActivity.ACTION_START_SCREEN -> startReadScreenAction()
                 ScreenCaptureActivity.ACTION_START_AUDIO -> startListenAudioAction()
+                ScreenCaptureActivity.ACTION_START_PLAYBACK -> startPlaybackTranscriptionAction()
                 ScreenCaptureActivity.ACTION_START_BOTH -> startReadAndListenAction()
                 ScreenCaptureActivity.ACTION_SELECT_REGION -> startSelectRegionAction()
                 ScreenCaptureActivity.ACTION_AUTO_MONITOR -> startAutoMonitor()
@@ -1351,6 +1445,8 @@ Instructions:
             }
         }
         bubbleView = null
+        playbackTranscriber.stop()
+        playbackTranscriptionRunning = false
         screenCaptureManager.stop()
         audioCaptureManager.destroy()
         ttsManager.destroy()
