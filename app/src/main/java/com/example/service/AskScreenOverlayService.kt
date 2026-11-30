@@ -99,6 +99,8 @@ class AskScreenOverlayService : Service() {
     private lateinit var voskModelManager: VoskOfflineModelManager
     private val playbackTranscriber = VoskPlaybackTranscriber()
     @Volatile private var playbackTranscriptionRunning = false
+    private val microphoneTranscriber = VoskMicrophoneTranscriber()
+    @Volatile private var microphoneTranscriptionRunning = false
     private lateinit var ttsManager: TtsManager
 
     private val serviceScope = CoroutineScope(Dispatchers.Main + SupervisorJob())
@@ -1120,61 +1122,84 @@ Instructions:
     }
 
     fun startTranscribeAudioAction() {
+        if (microphoneTranscriptionRunning) {
+            microphoneTranscriber.stop()
+            microphoneTranscriptionRunning = false
+            disableMicrophoneForegroundType()
+            bubbleState.value = BubbleState.IDLE
+            liveCaptions.value = "Microphone transcription stopped."
+            return
+        }
         if (!enableMicrophoneForegroundType()) return
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            liveCaptions.value = "Allow microphone access, then tap Transcribe again."
+            bubbleState.value = BubbleState.ERROR
+            return
+        }
+
         serviceScope.launch {
-            // One verified transcription use covers this continuous listening session.
-            // Do not charge again for every speech segment returned by SpeechRecognizer.
-            var transcriptionUseReserved = false
             bubbleState.value = BubbleState.LISTENING_AUDIO
             showAnswerWindow()
-            liveCaptions.value = "Transcribing speech only — no AI answers..."
-            audioCaptureManager.startContinuousListening(
-                languageTag = prefs.audioLanguageTag,
-                onFatalError = { message ->
-                    liveCaptions.value = message
-                    bubbleState.value = BubbleState.ERROR
-                }
-            ) { transcript ->
-                serviceScope.launch {
-                    if (transcript.isBlank() || !shouldProcessAudioTranscript(transcript)) return@launch
-                    if (!audioAnswerMutex.tryLock()) return@launch
-                    try {
-                        if (!transcriptionUseReserved) {
-                            val usageResult = repository.recordTranscriptionUse()
-                            usageResult.onSuccess {
-                                transcriptionUseReserved = true
-                            }.onFailure { error ->
-                                audioCaptureManager.stopListening()
-                                disableMicrophoneForegroundType()
-                                val message = error.message.orEmpty()
-                                liveCaptions.value = when {
-                                    message.startsWith("SUBSCRIPTION_REQUIRED") ->
-                                        "Your free transcription uses are finished. The subscription page is opening; choose DOM AI Core in Account to continue."
-                                    message.startsWith("SIGN_IN_REQUIRED") ->
-                                        "Please sign in to continue transcription."
-                                    else -> "Transcription could not be verified. Please check your connection and try again."
-                                }
-                                bubbleState.value = BubbleState.ERROR
-                                Toast.makeText(this@AskScreenOverlayService, liveCaptions.value, Toast.LENGTH_LONG).show()
-                            }
+            liveCaptions.value = "Preparing continuous offline transcription..."
+            try {
+                var lastProgressMegabyte = -1L
+                val modelDirectory = voskModelManager.ensureModel { downloaded, total ->
+                    val downloadedMb = downloaded / (1024 * 1024)
+                    if (downloadedMb != lastProgressMegabyte || (total > 0 && downloaded >= total)) {
+                        lastProgressMegabyte = downloadedMb
+                        serviceScope.launch {
+                            val totalText = if (total > 0) " / ${total / (1024 * 1024)} MB" else ""
+                            liveCaptions.value = "Downloading offline English model: $downloadedMb$totalText"
                         }
-                        if (transcriptionUseReserved) {
-                            sessionMessages.value = sessionMessages.value + ChatMessage(
-                                role = "user",
-                                text = "📝 Transcript: $transcript",
-                                queryType = QueryType.TRANSCRIPTION
-                            )
-                            liveCaptions.value = "Transcript added. Listening for more speech..."
-                            bubbleState.value = if (audioCaptureManager.isContinuousListening) {
-                                BubbleState.LISTENING_AUDIO
-                            } else {
-                                BubbleState.IDLE
-                            }
-                        }
-                    } finally {
-                        audioAnswerMutex.unlock()
                     }
                 }
+                val usage = repository.recordTranscriptionUse()
+                if (usage.isFailure) {
+                    val message = usage.exceptionOrNull()?.message.orEmpty()
+                    liveCaptions.value = when {
+                        message.startsWith("SUBSCRIPTION_REQUIRED") ->
+                            "Your available transcription uses are finished. Open Account to review your plan."
+                        message.startsWith("SIGN_IN_REQUIRED") ->
+                            "Please sign in to use transcription."
+                        else -> "Transcription use could not be verified. Check your connection and try again."
+                    }
+                    bubbleState.value = BubbleState.ERROR
+                    disableMicrophoneForegroundType()
+                    return@launch
+                }
+
+                liveCaptions.value = "Listening continuously with offline transcription. It can run for 30 minutes or longer; tap Transcribe again to stop."
+                microphoneTranscriptionRunning = true
+                microphoneTranscriber.start(
+                    modelDirectory = modelDirectory,
+                    onText = { text, partial ->
+                        serviceScope.launch {
+                            if (partial) {
+                                liveCaptions.value = "Live transcription: $text"
+                            } else if (text.isNotBlank()) {
+                                sessionMessages.value = sessionMessages.value + ChatMessage(
+                                    role = "user",
+                                    text = "📝 Transcript: $text",
+                                    queryType = QueryType.TRANSCRIPTION
+                                )
+                                liveCaptions.value = "Transcript captured. Continuing to listen..."
+                            }
+                        }
+                    },
+                    onError = { error ->
+                        serviceScope.launch {
+                            microphoneTranscriptionRunning = false
+                            disableMicrophoneForegroundType()
+                            bubbleState.value = BubbleState.ERROR
+                            liveCaptions.value = error
+                        }
+                    }
+                )
+            } catch (error: Exception) {
+                microphoneTranscriptionRunning = false
+                disableMicrophoneForegroundType()
+                bubbleState.value = BubbleState.ERROR
+                liveCaptions.value = error.message ?: "Continuous offline transcription could not start."
             }
         }
     }
@@ -1459,6 +1484,8 @@ Instructions:
         bubbleView = null
         playbackTranscriber.stop()
         playbackTranscriptionRunning = false
+        microphoneTranscriber.stop()
+        microphoneTranscriptionRunning = false
         screenCaptureManager.stop()
         audioCaptureManager.destroy()
         ttsManager.destroy()
