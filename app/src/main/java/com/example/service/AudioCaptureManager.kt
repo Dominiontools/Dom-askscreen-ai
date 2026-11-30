@@ -28,6 +28,8 @@ class AudioCaptureManager(private val context: Context) {
 
     private var onSpeechResultCallback: ((String) -> Unit)? = null
     var onFatalRecognitionError: ((String) -> Unit)? = null
+    /** Emits provisional words while the current recognition segment is still being spoken. */
+    var onPartialSpeech: ((String) -> Unit)? = null
     @Volatile private var continuousMode = false
 
     /** True for the whole continuous session, including the short gaps between recognizer requests. */
@@ -158,6 +160,7 @@ class AudioCaptureManager(private val context: Context) {
                         val text = matches?.firstOrNull() ?: ""
                         if (text.isNotEmpty()) {
                             _liveCaptions.value = text
+                            onPartialSpeech?.invoke(text)
                         }
                     }
 
