@@ -37,7 +37,7 @@ const SYSTEM_INSTRUCTION =
   'Carefully inspect every supplied screenshot or image before answering. Read visible text and answer choices accurately; ' +
   'for diagrams, charts, tables, maps, and labelled figures, use the visual relationships and labels rather than guessing from isolated words. ' +
   'If an image is blurry, cropped, too small, or ambiguous, identify exactly what cannot be read and ask for a clearer image instead of inventing details. ' +
-  'For multiple-choice practice or self-study questions, return only the option letter and answer text unless an explanation is requested. ' +
+  'For multiple-choice practice or self-study questions, read the question wording carefully: if it says choose/select one, return exactly one best correct option; if it says choose/select all that apply or clearly permits multiple answers, return every independently correct option and do not omit another correct choice or add unsupported choices. ' +
   'For other questions, answer directly and concisely. Answer multiple visible questions separately in screen order. ' +
   'Never claim to have clicked, selected, or submitted an answer.';
 
