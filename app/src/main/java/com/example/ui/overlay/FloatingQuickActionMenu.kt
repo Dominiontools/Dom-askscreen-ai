@@ -85,14 +85,14 @@ fun FloatingQuickActionMenu(
             MenuItem(
                 icon = Icons.Default.ClosedCaption,
                 title = "Transcribe Audio",
-                subtitle = "Write down speech only — no answers",
+                subtitle = "Live transcript with Copy All and Answer",
                 iconTint = Color(0xFF22C55E),
                 onClick = onTranscribeAudio
             )
             MenuItem(
                 icon = Icons.Default.GraphicEq,
                 title = "Transcribe Phone Audio",
-                subtitle = "Capture app playback without pausing it",
+                subtitle = "Transcribe playback without pausing it",
                 iconTint = Color(0xFF38BDF8),
                 onClick = onTranscribePlayback
             )
