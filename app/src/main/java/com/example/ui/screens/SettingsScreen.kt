@@ -5,6 +5,8 @@ import android.widget.Toast
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -56,6 +58,20 @@ fun SettingsScreen() {
     var monitorInterval by remember { mutableFloatStateOf(prefs.autoMonitorIntervalMs.toFloat() / 1000f) }
     var audioLanguageTag by remember { mutableStateOf(prefs.audioLanguageTag) }
     var isClassroomPrivacyMode by remember { mutableStateOf(prefs.isClassroomPrivacyMode) }
+    var isFeasibleMode by remember { mutableStateOf(prefs.isFeasibleMode) }
+    var isClassMode by remember { mutableStateOf(prefs.isClassMode) }
+    var isSpecificTaskEnabled by remember { mutableStateOf(prefs.isSpecificTaskEnabled) }
+    var specificTaskInstructions by remember { mutableStateOf(prefs.specificTaskInstructions) }
+    var cvDocumentUri by remember { mutableStateOf(prefs.cvDocumentUri) }
+
+    val cvDocumentPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            runCatching { context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+            cvDocumentUri = uri.toString()
+            prefs.cvDocumentUri = cvDocumentUri
+            Toast.makeText(context, "CV document saved in Settings.", Toast.LENGTH_SHORT).show()
+        }
+    }
 
     var isTestingConnection by remember { mutableStateOf(false) }
 
@@ -103,6 +119,61 @@ fun SettingsScreen() {
                 )
             }
             Text("Protected content may appear black or blocked to viewers. Other phone content and notifications are not hidden.", fontSize = 10.sp, color = Slate400, lineHeight = 15.sp)
+        }
+
+        Spacer(modifier = Modifier.height(16.dp))
+
+        SettingsCard(title = "Assistant Modes & Specific Task", icon = Icons.Default.Tune) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Feasible Mode", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    Text("Prioritize practical actions that can realistically be completed.", color = Slate400, fontSize = 11.sp)
+                }
+                Switch(checked = isFeasibleMode, onCheckedChange = { isFeasibleMode = it; prefs.isFeasibleMode = it }, colors = SwitchDefaults.colors(checkedTrackColor = ElectricCyan))
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Infeasible Mode", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    Text("Explain honestly when a task cannot be completed under the stated conditions.", color = Slate400, fontSize = 11.sp)
+                }
+                Switch(checked = !isFeasibleMode, onCheckedChange = { isFeasibleMode = !it; prefs.isFeasibleMode = !it }, colors = SwitchDefaults.colors(checkedTrackColor = ElectricCyan))
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Class Mode", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    Text("Adapt answers to classroom lessons and learning activities.", color = Slate400, fontSize = 11.sp)
+                }
+                Switch(checked = isClassMode, onCheckedChange = { isClassMode = it; prefs.isClassMode = it }, colors = SwitchDefaults.colors(checkedTrackColor = ElectricCyan))
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Text("Specific Task Mode", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                Switch(checked = isSpecificTaskEnabled, onCheckedChange = { isSpecificTaskEnabled = it; prefs.isSpecificTaskEnabled = it }, colors = SwitchDefaults.colors(checkedTrackColor = ElectricCyan))
+            }
+            OutlinedTextField(
+                value = specificTaskInstructions,
+                onValueChange = { specificTaskInstructions = it; prefs.specificTaskInstructions = it },
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text("Saved specific task instructions") },
+                placeholder = { Text("Enter the exact task, format or answer rules…") },
+                minLines = 3,
+                colors = OutlinedTextFieldDefaults.colors(focusedTextColor = Color.White, unfocusedTextColor = Color.White, focusedBorderColor = ElectricCyan, unfocusedBorderColor = Slate700)
+            )
+            Text("The main-screen switch and this saved instruction are synchronized.", color = Slate400, fontSize = 10.sp)
+        }
+
+        Spacer(modifier = Modifier.height(16.dp))
+
+        SettingsCard(title = "CV & Résumé", icon = Icons.Default.Description) {
+            Text(if (cvDocumentUri.isBlank()) "No CV uploaded." else "CV document saved in Settings.", color = if (cvDocumentUri.isBlank()) Slate400 else ElectricCyan, fontSize = 12.sp)
+            Text("Select a PDF, Word document or text CV. Answers must use only facts supported by your CV and must never invent qualifications or work experience.", color = Slate400, fontSize = 11.sp, lineHeight = 16.sp)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                Button(onClick = { cvDocumentPicker.launch(arrayOf("application/pdf", "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "text/plain")) }, modifier = Modifier.weight(1f), colors = ButtonDefaults.buttonColors(containerColor = ElectricCyan)) {
+                    Text(if (cvDocumentUri.isBlank()) "Upload CV" else "Replace CV", color = Slate950)
+                }
+                if (cvDocumentUri.isNotBlank()) {
+                    OutlinedButton(onClick = { cvDocumentUri = ""; prefs.cvDocumentUri = "" }) { Text("Remove") }
+                }
+            }
         }
 
         Spacer(modifier = Modifier.height(16.dp))
