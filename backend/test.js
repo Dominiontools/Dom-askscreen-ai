@@ -224,6 +224,10 @@ async function run() {
     'Screen and spoken requests must share the same two-question lifetime allowance');
   assert.equal(askScreenTests.DEFAULT_FREE_FEATURE_LIMIT, 2,
     'The AI free trial must always be exactly two questions');
+  assert.equal(askScreenTests.getFeatureUsageCount({ screenAnswersUsed: 1, spokenAnswersUsed: 1 }, 'aiQuestionsUsed'), 2,
+    'Legacy screen and spoken usage must be combined without resetting consumed trial questions');
+  assert.equal(askScreenTests.getFeatureUsageCount({ aiQuestionsUsed: 1, screenAnswersUsed: 1 }, 'aiQuestionsUsed'), 1,
+    'Migrated usage must not be double-counted');
   console.log('PASS Free-trial eligibility is limited to new accounts after configured launch');
   assert.equal(featureForRequest({ queryType: 'SCREEN', feature: 'spoken' }), 'screen',
     'A client cannot relabel a screen request as spoken to change usage accounting');
