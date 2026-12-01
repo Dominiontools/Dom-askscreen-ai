@@ -123,8 +123,7 @@ exports.handler = async event => {
     const subscription = account.subscription || {};
     const productSubscriptions = summarizeProductSubscriptions(account.productSubscriptions || {});
     const config = configSnapshot.exists ? configSnapshot.data() : {};
-    const limit = Number.isInteger(config.freeTrialLimit) && config.freeTrialLimit >= 0 && config.freeTrialLimit <= 10
-      ? config.freeTrialLimit : 2;
+    const limit = 2; // Fixed lifetime trial: two AI questions total, plus separate transcript allowance.
     const trialStart = Date.parse(process.env.FREE_TRIAL_START_AT || '');
     const createdAt = Date.parse(authUser.metadata && authUser.metadata.creationTime || '');
     const eligible = Number.isFinite(trialStart) && Number.isFinite(createdAt) && createdAt >= trialStart;
@@ -134,13 +133,13 @@ exports.handler = async event => {
     const features = config.features || {};
     const count = field => Math.max(0, Number(usage[field] || 0));
     const remaining = field => paid ? null : (eligible ? Math.max(0, limit - count(field)) : 0);
+    const aiQuestionsUsed = count('aiQuestionsUsed');
     return json(200, {
       email: authUser.email || '',
       emailVerified: Boolean(authUser.emailVerified),
-      trial: { eligible, limit, screenRemaining: remaining('screenAnswersUsed'),
-        spokenRemaining: remaining('spokenAnswersUsed'), transcriptionRemaining: remaining('transcriptionsUsed') },
-      usage: { screen: count('screenAnswersUsed'), spoken: count('spokenAnswersUsed'),
-        transcription: count('transcriptionsUsed') },
+      trial: { eligible, limit, aiQuestionsRemaining: remaining('aiQuestionsUsed'),
+        transcriptionRemaining: remaining('transcriptionsUsed') },
+      usage: { aiQuestions: aiQuestionsUsed, transcription: count('transcriptionsUsed') },
       subscription: { status: paid ? 'active' : (subscription.status === 'active' ? 'expired' : (subscription.status || 'inactive')),
         currentPeriodEnd: end ? new Date(end).toISOString() : null },
       productSubscriptions,
