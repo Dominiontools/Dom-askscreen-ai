@@ -106,7 +106,7 @@ fun AdminScreen(onBack: () -> Unit) {
     var releaseVersionName by remember { mutableStateOf(nextReleaseName(installedVersion.first)) }
     var currentPublishedRelease by remember { mutableStateOf("No release has been published yet.") }
     var releaseHistory by remember { mutableStateOf<List<AdminReleaseRow>>(emptyList()) }
-    var releaseNotes by remember { mutableStateOf("Classroom Privacy Mode, payment approval fixes, and a more reliable in-app update flow.") }
+    var releaseNotes by remember { mutableStateOf("DOM ASK AI v1.1.5: Feasible and Infeasible modes, Class Mode, synchronized Specific Task controls, CV support, accurate speech instructions, Core AI access and seven-day admin sessions.") }
     var selectedApkUri by remember { mutableStateOf<Uri?>(null) }
     var selectedApkName by remember { mutableStateOf("") }
     var selectedApkSize by remember { mutableLongStateOf(0L) }
@@ -806,7 +806,7 @@ fun AdminScreen(onBack: () -> Unit) {
                             grantExpiry=""
                             selectedGrantProduct=pricingRows.firstOrNull { it.id == "core" }?.id ?: pricingRows.firstOrNull()?.id ?: "core"
                             grantDialogOpen=true
-                        },enabled=!busy && user.uid.isNotBlank()) { Text("Manage Work Centre access") }
+                        },enabled=!busy && user.uid.isNotBlank()) { Text("Manage Core AI & Work Centre access") }
                         Text("Email: ${if(user.emailVerified) "Verified" else "Not verified"} • Account: ${if(user.disabled) "Disabled" else "Enabled"}",color=if(user.disabled) AmberWarning else Slate400,fontSize=11.sp)
                         OutlinedButton(onClick={
                             scope.launch {
