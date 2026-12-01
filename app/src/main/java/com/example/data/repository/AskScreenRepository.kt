@@ -83,13 +83,42 @@ class AskScreenRepository(private val context: Context) {
                 ?: throw Exception("SIGN_IN_REQUIRED: Open the Account tab and sign in before using AskScreen AI.")
             prefs.refreshBackendUrl()
             val backendUrl = prefs.backendUrl.trim()
+            val requestFiles = files.toMutableList()
+            var cvAttached = false
+            if (prefs.cvDocumentUri.isNotBlank()) {
+                val cvUri = android.net.Uri.parse(prefs.cvDocumentUri)
+                val cvBytes = context.contentResolver.openInputStream(cvUri)?.use { it.readBytes() }
+                    ?: throw Exception("Your saved CV could not be opened. Please reselect it in Settings > CV & Résumé.")
+                if (cvBytes.size > 10 * 1024 * 1024) {
+                    throw Exception("Your saved CV is larger than 10 MB. Please select a smaller document.")
+                }
+                val cvMimeType = context.contentResolver.getType(cvUri)
+                    ?: "application/octet-stream"
+                requestFiles.add(MediaItem(
+                    mimeType = cvMimeType,
+                    base64Data = Base64.encodeToString(cvBytes, Base64.NO_WRAP),
+                    fileName = "saved-user-cv"
+                ))
+                cvAttached = true
+            }
+            val contextualPrompt = buildString {
+                append(prompt)
+                append("\\n\\n[DOM ASK AI RESPONSE RULES]")
+                append("\\nPreserve exactly what the speaker said, including names, pronouns, gender and meaning. Never change a boy into a girl or a girl into a boy, and never invent words or facts.")
+                append(if (prefs.isFeasibleMode) "\\nMode: FEASIBLE. Give realistic, achievable steps and state genuine limitations." else "\\nMode: INFEASIBLE. Assess what cannot be done under the stated conditions and explain why honestly; never pretend it is possible.")
+                if (prefs.isClassMode) append("\\nClass Mode: answer in the context of classroom learning and follow the teacher's or task's actual instructions.")
+                if (prefs.isSpecificTaskEnabled && prefs.specificTaskInstructions.isNotBlank()) {
+                    append("\\nSpecific Task instructions (must follow): ").append(prefs.specificTaskInstructions)
+                }
+                if (cvAttached) append("\\nThe user's CV is attached. Use it as the source of truth for qualifications and experience; do not invent or alter personal history.")
+            }
             if (backendUrl.isBlank() || !backendUrl.startsWith("https://")) {
                 throw Exception("BACKEND_UNAVAILABLE: AskScreen could not load its central server configuration. Please try again.")
             }
             val answerText = callCustomBackend(
-                backendUrl = backendUrl, prompt = prompt, model = selectedModel,
+                backendUrl = backendUrl, prompt = contextualPrompt, model = selectedModel,
                 queryType = queryType, images = images, audioBase64 = audioBase64,
-                audioMimeType = audioMimeType, files = files, chatHistory = chatHistory,
+                audioMimeType = audioMimeType, files = requestFiles, chatHistory = chatHistory,
                 idToken = user.getIdToken(false).await().token
                     ?: throw Exception("Could not verify your account. Please sign in again.")
             )
