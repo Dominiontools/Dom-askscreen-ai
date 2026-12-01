@@ -93,11 +93,21 @@ class AskScreenRepository(private val context: Context) {
                 if (cvBytes.size > 10 * 1024 * 1024) {
                     throw Exception("Your saved CV is larger than 10 MB. Please select a smaller document.")
                 }
-                val cvMimeType = context.contentResolver.getType(cvUri)
+                val originalCvMimeType = context.contentResolver.getType(cvUri)
                     ?: "application/octet-stream"
+                val cvMimeType: String
+                val cvPayloadBytes: ByteArray
+                if (originalCvMimeType == "application/vnd.openxmlformats-officedocument.wordprocessingml.document") {
+                    cvMimeType = "text/plain"
+                    cvPayloadBytes = extractDocxText(cvBytes).toByteArray(Charsets.UTF_8)
+                } else {
+                    cvMimeType = originalCvMimeType
+                    cvPayloadBytes = cvBytes
+                }
+                if (cvPayloadBytes.isEmpty()) throw Exception("The selected CV contains no readable text.")
                 requestFiles.add(MediaItem(
                     mimeType = cvMimeType,
-                    base64Data = Base64.encodeToString(cvBytes, Base64.NO_WRAP),
+                    base64Data = Base64.encodeToString(cvPayloadBytes, Base64.NO_WRAP),
                     fileName = "saved-user-cv"
                 ))
                 cvAttached = true
@@ -203,6 +213,31 @@ class AskScreenRepository(private val context: Context) {
             Log.e(TAG, "Could not reserve transcription use", e)
             Result.failure(e)
         }
+    }
+
+    /** Extract readable paragraphs from a DOCX container before sending it as supported plain text. */
+    private fun extractDocxText(docxBytes: ByteArray): String {
+        val zip = java.util.zip.ZipInputStream(java.io.ByteArrayInputStream(docxBytes))
+        zip.use { input ->
+            while (true) {
+                val entry = input.nextEntry ?: break
+                if (entry.name == "word/document.xml") {
+                    val xml = input.readBytes().toString(Charsets.UTF_8)
+                    return xml
+                        .replace(Regex("</w:p>"), "\\n")
+                        .replace(Regex("<[^>]+>"), " ")
+                        .replace("&amp;", "&")
+                        .replace("&lt;", "<")
+                        .replace("&gt;", ">")
+                        .replace("&quot;", "\\\"")
+                        .replace("&apos;", "'")
+                        .replace(Regex("[ \\t]+"), " ")
+                        .trim()
+                }
+                input.closeEntry()
+            }
+        }
+        throw Exception("The selected Word CV could not be read. Please save it as PDF or TXT and upload again.")
     }
 
     /**
