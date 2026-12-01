@@ -58,6 +58,7 @@ fun HomeScreen(
     val isClassMode by prefs.classModeFlow.collectAsState()
     val isSpecificTaskEnabled by prefs.specificTaskEnabledFlow.collectAsState()
     val specificTaskInstructions by prefs.specificTaskInstructionsFlow.collectAsState()
+    val isInterfaceVisible by prefs.interfaceVisibleFlow.collectAsState()
 
     LaunchedEffect(prefs.backendUrl) {
         val configured = prefs.backendUrl.trim().trimEnd('/')
@@ -278,6 +279,20 @@ fun HomeScreen(
                     color = if (isSpecificTaskEnabled && specificTaskInstructions.isNotBlank()) ElectricCyan else Slate400,
                     fontSize = 10.sp
                 )
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(if (isInterfaceVisible) "Visible Mode" else "Invisible Mode", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                        Text("Control whether assistant overlays appear on screen.", color = Slate400, fontSize = 10.sp)
+                    }
+                    Switch(
+                        checked = isInterfaceVisible,
+                        onCheckedChange = { visible ->
+                            prefs.isInterfaceVisible = visible
+                            AskScreenOverlayService.refreshInterfaceVisibility()
+                            Toast.makeText(context, if (visible) "Visible Mode enabled." else "Invisible Mode enabled. The Android foreground notification remains visible.", Toast.LENGTH_LONG).show()
+                        }
+                    )
+                }
                 TextButton(onClick = onNavigateToSettings) { Text("Open Settings • CV & more", color = ElectricCyan) }
             }
         }
