@@ -80,7 +80,7 @@ fun AdminScreen(onBack: () -> Unit) {
     var email by remember { mutableStateOf("") }
     var adminAccessCode by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
-    var idToken by remember { mutableStateOf("") }
+    var idToken by remember { mutableStateOf(prefs.adminSessionToken) }
     var error by remember { mutableStateOf<String?>(null) }
     var users by remember { mutableStateOf<List<AdminUserRow>>(emptyList()) }
     var userSearch by remember { mutableStateOf("") }
@@ -102,6 +102,7 @@ fun AdminScreen(onBack: () -> Unit) {
     var trialUsers by remember { mutableIntStateOf(0) }
     var disabledUsers by remember { mutableIntStateOf(0) }
     var loaded by remember { mutableStateOf(false) }
+    var restoringSession by remember { mutableStateOf(prefs.adminSessionToken.isNotBlank()) }
     var releaseVersionCode by remember { mutableStateOf((installedVersion.second + 1L).toString()) }
     var releaseVersionName by remember { mutableStateOf(nextReleaseName(installedVersion.first)) }
     var currentPublishedRelease by remember { mutableStateOf("No release has been published yet.") }
@@ -553,6 +554,29 @@ fun AdminScreen(onBack: () -> Unit) {
         }
     }
 
+    LaunchedEffect("admin-session-restore") {
+        val savedToken = prefs.adminSessionToken
+        if (savedToken.isNotBlank()) {
+            idToken = savedToken
+            busy = true
+            try {
+                loadData(savedToken)
+            } catch (e: Exception) {
+                val message = e.message ?: "Could not restore the administrator session."
+                if (message.contains("sign in again", ignoreCase = true) || message.contains("401")) {
+                    prefs.clearAdminSessionToken()
+                    idToken = ""
+                }
+                error = message
+            } finally {
+                busy = false
+                restoringSession = false
+            }
+        } else {
+            restoringSession = false
+        }
+    }
+
     Column(Modifier.fillMaxSize().background(Slate950).verticalScroll(rememberScrollState()).padding(18.dp), verticalArrangement=Arrangement.spacedBy(14.dp)) {
         Row(verticalAlignment=Alignment.CenterVertically) {
             IconButton(onClick=onBack) { Icon(Icons.Default.ArrowBack,contentDescription="Back",tint=Color.White) }
@@ -588,6 +612,7 @@ fun AdminScreen(onBack: () -> Unit) {
                                             ?: throw IllegalStateException("The server did not return an administrator session.")
                                     }
                                 }
+                                prefs.adminSessionToken = token
                                 idToken=token
                                 adminAccessCode=""
                                 loadData(token)
@@ -605,7 +630,7 @@ fun AdminScreen(onBack: () -> Unit) {
         } else {
             Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
                 Button(onClick={refresh()},enabled=!busy,modifier=Modifier.weight(1f)) { Icon(Icons.Default.Refresh,contentDescription=null); Spacer(Modifier.width(6.dp)); Text("Refresh data") }
-                OutlinedButton(onClick={idToken="";loaded=false;users=emptyList();payments=emptyList();supportTickets=emptyList();auditLogs=emptyList();activityLogs=emptyList();error=null}) { Text("Sign out") }
+                OutlinedButton(onClick={prefs.clearAdminSessionToken();idToken="";loaded=false;users=emptyList();payments=emptyList();supportTickets=emptyList();auditLogs=emptyList();activityLogs=emptyList();error=null}) { Text("Sign out") }
             }
             Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
                 AdminMetric("Registered users",totalUsers.toString(),Modifier.weight(1f))
