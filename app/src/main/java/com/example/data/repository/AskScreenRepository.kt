@@ -224,7 +224,7 @@ class AskScreenRepository(private val context: Context) {
                 if (entry.name == "word/document.xml") {
                     val xml = input.readBytes().toString(Charsets.UTF_8)
                     return xml
-                        .replace(Regex("</w:p>"), "\\n")
+                        .replace(Regex("</w:p>"), "\n")
                         .replace(Regex("<[^>]+>"), " ")
                         .replace("&amp;", "&")
                         .replace("&lt;", "<")
