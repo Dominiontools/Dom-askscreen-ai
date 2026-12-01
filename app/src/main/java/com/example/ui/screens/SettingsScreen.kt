@@ -62,6 +62,7 @@ fun SettingsScreen() {
     val isClassMode by prefs.classModeFlow.collectAsState()
     val isSpecificTaskEnabled by prefs.specificTaskEnabledFlow.collectAsState()
     val specificTaskInstructions by prefs.specificTaskInstructionsFlow.collectAsState()
+    val isInterfaceVisible by prefs.interfaceVisibleFlow.collectAsState()
     var cvDocumentUri by remember { mutableStateOf(prefs.cvDocumentUri) }
 
     val cvDocumentPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -119,6 +120,37 @@ fun SettingsScreen() {
                 )
             }
             Text("Protected content may appear black or blocked to viewers. Other phone content and notifications are not hidden.", fontSize = 10.sp, color = Slate400, lineHeight = 15.sp)
+        }
+
+        Spacer(modifier = Modifier.height(16.dp))
+
+        SettingsCard(title = "Interface Visibility", icon = Icons.Default.Visibility) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(if (isInterfaceVisible) "Visible Mode" else "Invisible Mode", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    Text(
+                        if (isInterfaceVisible) "Show the floating assistant and answer overlays." else "Hide the floating bubble, answer window and quick-action menu.",
+                        color = Slate400, fontSize = 11.sp, lineHeight = 16.sp
+                    )
+                }
+                Switch(
+                    checked = isInterfaceVisible,
+                    onCheckedChange = { visible ->
+                        prefs.isInterfaceVisible = visible
+                        AskScreenOverlayService.refreshInterfaceVisibility()
+                        Toast.makeText(context, if (visible) "Visible Mode enabled." else "Invisible Mode enabled. Use the app or persistent notification to restore.", Toast.LENGTH_LONG).show()
+                    },
+                    colors = SwitchDefaults.colors(checkedTrackColor = ElectricCyan)
+                )
+            }
+            Text(
+                "Invisible Mode does not stop the assistant or hide Android's persistent foreground notification, microphone indicator, or screen-capture indicator. Use the notification's Show Assistant action or reopen Settings to restore Visible Mode.",
+                color = Slate400, fontSize = 10.sp, lineHeight = 15.sp
+            )
         }
 
         Spacer(modifier = Modifier.height(16.dp))
