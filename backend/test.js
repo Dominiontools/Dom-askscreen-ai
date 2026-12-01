@@ -94,7 +94,7 @@ async function run() {
   console.log('PASS payment approval resolves the submitting Firebase account by UID with safe email fallback');
 
   assert.equal(workServiceTests.PRODUCTS.has('email_management'), false);
-  assert.equal(workServiceTests.PRODUCTS.has('core'), false);
+  assert.equal(workServiceTests.PRODUCTS.has('core'), true, 'Core AI must be available through Work Centre when the main subscription is active.');
   assert.ok(workServiceTests.SERVICE_GUIDES.marketing_social.includes('Publishing'));
   const tinyImage = Buffer.from('image').toString('base64');
   const normalizedImage = workServiceTests.normalizeWorkAttachments({ images: [{ mimeType: 'image/png', data: tinyImage }] });
