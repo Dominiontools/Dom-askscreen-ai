@@ -64,8 +64,7 @@ exports.handler = async event => {
     const accounts = new Map(accountSnapshot.docs.map(doc => [doc.id, doc.data()]));
     const appConfigSnapshot = await db.collection('askScreenAppConfig').doc('public').get();
     const appConfig = appConfigSnapshot.exists ? appConfigSnapshot.data() : {};
-    const freeTrialLimit = Number.isInteger(appConfig.freeTrialLimit) && appConfig.freeTrialLimit >= 0 && appConfig.freeTrialLimit <= 10
-      ? appConfig.freeTrialLimit : 2;
+    const freeTrialLimit = 2; // Fixed lifetime AI trial allowance.
     const now = Date.now();
     const rows = users.map(user => {
       const account = accounts.get(user.uid) || {};
@@ -88,14 +87,12 @@ exports.handler = async event => {
         disabled: Boolean(user.disabled),
         emailVerified: Boolean(user.emailVerified),
         usage: {
-          screen: Number(usage.screenAnswersUsed || 0),
-          spoken: Number(usage.spokenAnswersUsed || 0),
+          aiQuestions: Number(usage.aiQuestionsUsed || 0),
           transcription: Number(usage.transcriptionsUsed || 0)
         },
         freeTrial: {
           eligible: freeTrialEligible,
-          screenRemaining: freeTrialEligible ? Math.max(0, freeTrialLimit - Number(usage.screenAnswersUsed || 0)) : 0,
-          spokenRemaining: freeTrialEligible ? Math.max(0, freeTrialLimit - Number(usage.spokenAnswersUsed || 0)) : 0,
+          aiQuestionsRemaining: freeTrialEligible ? Math.max(0, freeTrialLimit - Number(usage.aiQuestionsUsed || 0)) : 0,
           transcriptionRemaining: freeTrialEligible ? Math.max(0, freeTrialLimit - Number(usage.transcriptionsUsed || 0)) : 0
         },
         subscription: {
