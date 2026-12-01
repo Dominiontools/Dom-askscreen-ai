@@ -625,6 +625,7 @@ class AskScreenOverlayService : Service() {
             answerWindowView?.visibility = View.GONE
             isAnswerWindowVisible = false
             hideQuickActionMenu()
+            removeRegionOverlay()
         } else if (answerWindowWasVisibleBeforeInvisible && answerWindowView != null) {
             answerWindowView?.visibility = View.VISIBLE
             isAnswerWindowVisible = true
