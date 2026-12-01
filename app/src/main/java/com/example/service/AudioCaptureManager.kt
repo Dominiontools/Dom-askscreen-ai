@@ -3,6 +3,7 @@ package com.example.service
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.speech.RecognitionListener
@@ -46,13 +47,16 @@ class AudioCaptureManager(private val context: Context) {
         mainHandler.postDelayed(task, delayMs)
     }
 
+    private fun isOfflineRecognitionAvailable(): Boolean =
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+            SpeechRecognizer.isOnDeviceRecognitionAvailable(context)
+
     private fun startRecognitionRequest() {
         if (!continuousMode && onSpeechResultCallback == null) return
-        if (!SpeechRecognizer.isRecognitionAvailable(context)) {
+        if (!isOfflineRecognitionAvailable()) {
             _isListening.value = false
-            val message = "Speech recognition is not available on this device."
+            val message = "Offline speech recognition is unavailable. Install an offline speech language pack in your phone's speech settings, then try again."
             _liveCaptions.value = message
-            _isListening.value = false
             continuousMode = false
             onSpeechResultCallback = null
             onFatalRecognitionError?.invoke(message)
@@ -68,6 +72,7 @@ class AudioCaptureManager(private val context: Context) {
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE, languageTag)
                 putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, languageTag)
+                putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
                 putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
                 putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
             }
@@ -83,16 +88,18 @@ class AudioCaptureManager(private val context: Context) {
 
     init {
         mainHandler.post {
-            if (SpeechRecognizer.isRecognitionAvailable(context)) {
-                initSpeechRecognizer()
-            }
+            // Never initialize the network-backed recognizer: transcription is on-device only.
+            if (isOfflineRecognitionAvailable()) initSpeechRecognizer()
         }
     }
 
     private fun initSpeechRecognizer() {
         try {
+            if (!isOfflineRecognitionAvailable()) {
+                throw IllegalStateException("On-device speech recognition is not available.")
+            }
             speechRecognizer?.destroy()
-            speechRecognizer = SpeechRecognizer.createSpeechRecognizer(context).apply {
+            speechRecognizer = SpeechRecognizer.createOnDeviceSpeechRecognizer(context).apply {
                 setRecognitionListener(object : RecognitionListener {
                     override fun onReadyForSpeech(params: Bundle?) {
                         _isListening.value = true
