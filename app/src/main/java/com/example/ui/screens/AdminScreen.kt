@@ -152,7 +152,7 @@ fun AdminScreen(onBack: () -> Unit) {
     }
     var grantDialogOpen by remember { mutableStateOf(false) }
     var grantTargetUid by remember { mutableStateOf("") }
-    var selectedGrantProduct by remember { mutableStateOf("video_annotation") }
+    var selectedGrantProduct by remember { mutableStateOf("core") }
     var grantExpiry by remember { mutableStateOf("") }
     var showGrantProductMenu by remember { mutableStateOf(false) }
 
@@ -804,7 +804,7 @@ fun AdminScreen(onBack: () -> Unit) {
                         OutlinedButton(onClick={
                             grantTargetUid=user.uid
                             grantExpiry=""
-                            selectedGrantProduct=pricingRows.firstOrNull { it.id != "core" }?.id ?: "video_annotation"
+                            selectedGrantProduct=pricingRows.firstOrNull { it.id == "core" }?.id ?: pricingRows.firstOrNull()?.id ?: "core"
                             grantDialogOpen=true
                         },enabled=!busy && user.uid.isNotBlank()) { Text("Manage Work Centre access") }
                         Text("Email: ${if(user.emailVerified) "Verified" else "Not verified"} • Account: ${if(user.disabled) "Disabled" else "Enabled"}",color=if(user.disabled) AmberWarning else Slate400,fontSize=11.sp)
@@ -910,7 +910,7 @@ fun AdminScreen(onBack: () -> Unit) {
                         Box {
                             OutlinedButton(onClick={showGrantProductMenu=true},modifier=Modifier.fillMaxWidth()) { Text(selectedProductName) }
                             DropdownMenu(expanded=showGrantProductMenu,onDismissRequest={showGrantProductMenu=false}) {
-                                pricingRows.filter { it.id != "core" }.forEach { product ->
+                                pricingRows.forEach { product ->
                                     DropdownMenuItem(text={Text(product.name)},onClick={selectedGrantProduct=product.id;showGrantProductMenu=false})
                                 }
                             }
