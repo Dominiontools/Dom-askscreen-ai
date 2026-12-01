@@ -75,6 +75,8 @@ async function run() {
   process.env.ADMIN_ACCESS_CODE = '  a-test-only-admin-code-12345  ';
   assert.equal(adminAuthTests.isAdminAccessCodeValid({ headers: { 'x-admin-access-code': 'a-test-only-admin-code-12345' } }), true);
   const testSession = adminAuthTests.createAdminSession({ uid: 'test-uid', email: 'owner@example.com' });
+  const sessionPayload = JSON.parse(Buffer.from(testSession.split('.')[0], 'base64url').toString('utf8'));
+  assert.equal(sessionPayload.exp - sessionPayload.iat, 7 * 24 * 60 * 60, 'administrator sessions must last exactly seven days');
   const verifiedSession = adminAuthTests.verifyAdminSession({ headers: { authorization: 'Bearer ' + testSession } });
   assert.equal(verifiedSession.email, 'owner@example.com');
   assert.throws(() => adminAuthTests.verifyAdminSession({ headers: { authorization: 'Bearer ' + testSession + 'x' } }));
