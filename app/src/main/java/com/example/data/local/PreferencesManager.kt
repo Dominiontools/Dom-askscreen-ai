@@ -51,6 +51,7 @@ class PreferencesManager(context: Context) {
         private const val KEY_SPECIFIC_TASK_ENABLED = "specific_task_enabled"
         private const val KEY_SPECIFIC_TASK_TEXT = "specific_task_text"
         private const val KEY_CV_DOCUMENT_URI = "cv_document_uri"
+        private const val KEY_INTERFACE_VISIBLE = "interface_visible"
         private const val ADMIN_SESSION_KEY_ALIAS = "askscreen_admin_session_aes"
         private const val ADMIN_SESSION_IV = "admin_session_iv"
         private const val ADMIN_SESSION_CIPHERTEXT = "admin_session_ciphertext"
@@ -121,6 +122,8 @@ class PreferencesManager(context: Context) {
     val specificTaskEnabledFlow: StateFlow<Boolean> = _specificTaskEnabledFlow
     private val _specificTaskInstructionsFlow = MutableStateFlow(prefs.getString(KEY_SPECIFIC_TASK_TEXT, "") ?: "")
     val specificTaskInstructionsFlow: StateFlow<String> = _specificTaskInstructionsFlow
+    private val _interfaceVisibleFlow = MutableStateFlow(prefs.getBoolean(KEY_INTERFACE_VISIBLE, true))
+    val interfaceVisibleFlow: StateFlow<Boolean> = _interfaceVisibleFlow
 
     var isAssistantEnabled: Boolean
         get() = prefs.getBoolean(KEY_ASSISTANT_ENABLED, false)
@@ -251,6 +254,11 @@ class PreferencesManager(context: Context) {
     var specificTaskInstructions: String
         get() = prefs.getString(KEY_SPECIFIC_TASK_TEXT, "") ?: ""
         set(value) { prefs.edit().putString(KEY_SPECIFIC_TASK_TEXT, value).apply(); _specificTaskInstructionsFlow.value = value }
+
+    /** Visible Mode shows assistant overlays; Invisible Mode hides overlays but never Android's foreground notification or privacy indicators. */
+    var isInterfaceVisible: Boolean
+        get() = prefs.getBoolean(KEY_INTERFACE_VISIBLE, true)
+        set(value) { prefs.edit().putBoolean(KEY_INTERFACE_VISIBLE, value).apply(); _interfaceVisibleFlow.value = value }
 
     /** Persistable CV document selected by the user in Settings. */
     var cvDocumentUri: String
