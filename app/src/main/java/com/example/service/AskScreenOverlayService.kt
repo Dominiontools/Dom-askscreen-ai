@@ -70,7 +70,13 @@ class AskScreenOverlayService : Service() {
 
         /** Apply the saved Visible/Invisible Mode immediately when changed in Settings or Home. */
         fun refreshInterfaceVisibility() {
-            instance?.applyInterfaceVisibilityMode()
+            instance?.let { service ->
+                service.applyInterfaceVisibilityMode()
+                service.updateAssistantNotification(
+                    if (service.prefs.isInterfaceVisible) "Visible Mode — assistant overlays restored"
+                    else "Invisible Mode — assistant overlays hidden"
+                )
+            }
         }
 
         /** Reapply secure-window flags after the user changes Classroom Privacy Mode. */
