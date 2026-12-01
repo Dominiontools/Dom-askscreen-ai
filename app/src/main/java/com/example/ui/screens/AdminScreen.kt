@@ -48,7 +48,7 @@ import java.util.TimeZone
 import java.math.BigDecimal
 import java.math.RoundingMode
 
-private data class AdminUserRow(val uid:String,val name:String,val email:String,val joined:String,val lastSignIn:String,val screen:Int,val spoken:Int,val transcription:Int,val trialEligible:Boolean,val screenRemaining:Int,val spokenRemaining:Int,val transcriptionRemaining:Int,val subscription:String,val expiry:String,val productAccess:String,val disabled:Boolean,val emailVerified:Boolean)
+private data class AdminUserRow(val uid:String,val name:String,val email:String,val joined:String,val lastSignIn:String,val aiQuestions:Int,val transcription:Int,val trialEligible:Boolean,val aiQuestionsRemaining:Int,val transcriptionRemaining:Int,val subscription:String,val expiry:String,val productAccess:String,val disabled:Boolean,val emailVerified:Boolean)
 private data class AdminPaymentRow(val id:String,val provider:String,val productName:String,val network:String,val transactionHash:String,val destinationAddress:String,val date:String,val email:String,val reference:String,val amount:String,val status:String)
 private data class AdminTicketRow(val id:String,val date:String,val email:String,val subject:String,val message:String,val status:String,val reply:String)
 private data class AdminAuditRow(val action:String,val targetEmail:String,val adminEmail:String,val detail:String,val date:String)
@@ -196,7 +196,7 @@ fun AdminScreen(onBack: () -> Unit) {
         screenEnabled = features.optBoolean("screen",true)
         spokenEnabled = features.optBoolean("spoken",true)
         transcriptionEnabled = features.optBoolean("transcription",true)
-        freeTrialLimit = settings.optInt("freeTrialLimit",2).toString()
+        freeTrialLimit = "2"
         bundleDiscountPercent = settings.optInt("bundleDiscountPercent",10).toString()
         val priceArray = settings.optJSONArray("pricing")
         if (priceArray != null) {
@@ -211,7 +211,7 @@ fun AdminScreen(onBack: () -> Unit) {
     }
 
     suspend fun saveSettings(token:String) {
-        val limit = freeTrialLimit.toIntOrNull() ?: throw IllegalArgumentException("Free-trial limit must be a whole number from 0 to 10.")
+        val limit = 2
         if (limit !in 0..10) throw IllegalArgumentException("Free-trial limit must be a whole number from 0 to 10.")
         val configured = prefs.backendUrl.trim().trimEnd('/')
         if (!configured.endsWith("/ask-screen")) throw IllegalStateException("Set your Netlify AskScreen endpoint in Settings first.")
@@ -278,8 +278,8 @@ fun AdminScreen(onBack: () -> Unit) {
                 add(AdminUserRow(
                     item.optString("uid"), item.optString("displayName").ifBlank { item.optString("email").ifBlank { "Unnamed account" } },
                     item.optString("email"), dateLabel(item.optString("createdAt")), dateLabel(item.optString("lastSignInAt")),
-                    usage.optInt("screen"), usage.optInt("spoken"), usage.optInt("transcription"),
-                    trial.optBoolean("eligible"), trial.optInt("screenRemaining"), trial.optInt("spokenRemaining"),
+                    usage.optInt("aiQuestions"), usage.optInt("transcription"),
+                    trial.optBoolean("eligible"), trial.optInt("aiQuestionsRemaining"),
                     trial.optInt("transcriptionRemaining"),
                     sub.optString("status","inactive"), dateLabel(sub.optString("currentPeriodEnd")), activeProducts,
                     item.optBoolean("disabled"), item.optBoolean("emailVerified")
@@ -688,7 +688,7 @@ fun AdminScreen(onBack: () -> Unit) {
                         Column(Modifier.weight(1f)) { Text("Transcription",color=Color.White); Text("Allow speech transcription",color=Slate400,fontSize=11.sp) }
                         Switch(checked=transcriptionEnabled,onCheckedChange={transcriptionEnabled=it})
                     }
-                    OutlinedTextField(value=freeTrialLimit,onValueChange={freeTrialLimit=it.filter(Char::isDigit).take(2)},label={Text("Free uses per feature (0–10)")},singleLine=true,modifier=Modifier.fillMaxWidth())
+                    Text("New-user free trial is fixed at exactly 2 AI questions total. Transcription has a separate allowance.", color=Slate400,fontSize=11.sp)
                     HorizontalDivider(color=Slate700)
                     Text("Subscription & product pricing",color=Color.White,fontSize=16.sp,fontWeight=FontWeight.Bold)
                     Text("Set each product's monthly price in US dollars. Email Management remains a separate product. Prices are stored in cents for accurate billing.",color=Slate400,fontSize=11.sp)
@@ -726,7 +726,7 @@ fun AdminScreen(onBack: () -> Unit) {
                             catch(e:Exception) { error=e.message ?: "Could not save app settings." }
                             finally { busy=false }
                         }
-                    },enabled=!busy && idToken.isNotBlank() && (freeTrialLimit.toIntOrNull() ?: -1) in 0..10 && (bundleDiscountPercent.toIntOrNull() ?: -1) in 0..30 && pricingRows.isNotEmpty() && pricingRows.all { it.priceText.toBigDecimalOrNull() != null && it.priceText.toBigDecimal() >= BigDecimal.ZERO && it.priceText.toBigDecimal().multiply(BigDecimal(100)) <= BigDecimal(1000000) },modifier=Modifier.fillMaxWidth()) {
+                    },enabled=!busy && idToken.isNotBlank() && (bundleDiscountPercent.toIntOrNull() ?: -1) in 0..30 && pricingRows.isNotEmpty() && pricingRows.all { it.priceText.toBigDecimalOrNull() != null && it.priceText.toBigDecimal() >= BigDecimal.ZERO && it.priceText.toBigDecimal().multiply(BigDecimal(100)) <= BigDecimal(1000000) },modifier=Modifier.fillMaxWidth()) {
                         Text("Save app settings")
                     }
                 }
@@ -793,9 +793,9 @@ fun AdminScreen(onBack: () -> Unit) {
                         Text(user.name,color=Color.White,fontWeight=FontWeight.SemiBold)
                         Text(user.email,color=ElectricCyan,fontSize=12.sp)
                         Text("Joined: ${user.joined} • Last sign-in: ${user.lastSignIn}",color=Slate400,fontSize=11.sp)
-                        Text("Used — Screen: ${user.screen}/${freeTrialLimit.toIntOrNull() ?: 2} • Spoken: ${user.spoken}/${freeTrialLimit.toIntOrNull() ?: 2} • Transcription: ${user.transcription}/${freeTrialLimit.toIntOrNull() ?: 2}",color=Slate300,fontSize=12.sp)
+                        Text("Used — AI questions: ${user.aiQuestions}/2 • Transcription: ${user.transcription}/2",color=Slate300,fontSize=12.sp)
                         Text(
-                            if (user.trialEligible) "Free trial eligible • Remaining — Screen: ${user.screenRemaining}, Spoken: ${user.spokenRemaining}, Transcription: ${user.transcriptionRemaining}"
+                            if (user.trialEligible) "Free trial eligible • Remaining — AI questions: ${user.aiQuestionsRemaining}, Transcription: ${user.transcriptionRemaining}"
                             else "Not eligible for the new-user free trial",
                             color=if(user.trialEligible) ElectricCyan else Slate400,fontSize=11.sp
                         )
