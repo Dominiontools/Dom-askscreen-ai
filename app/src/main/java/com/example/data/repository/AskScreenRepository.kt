@@ -229,7 +229,7 @@ class AskScreenRepository(private val context: Context) {
                         .replace("&amp;", "&")
                         .replace("&lt;", "<")
                         .replace("&gt;", ">")
-                        .replace("&quot;", "\\\"")
+                        .replace("&quot;", "\"")
                         .replace("&apos;", "'")
                         .replace(Regex("[ \\t]+"), " ")
                         .trim()
