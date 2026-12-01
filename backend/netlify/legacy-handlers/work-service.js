@@ -4,7 +4,7 @@ const { verifyUser, routeRequest } = require('./ask-screen');
 const { DEFAULT_PRODUCTS } = require('../../pricing-catalog');
 const { timestampMillis } = require('../../product-subscriptions');
 
-const PRODUCTS = new Map(DEFAULT_PRODUCTS.filter(p => (p.independent || p.id === 'core') && p.id !== 'email_management').map(p => [p.id, p]));
+const PRODUCTS = new Map(DEFAULT_PRODUCTS.filter(p => p.independent && p.id !== 'email_management').map(p => [p.id, p]));
 const MAX_INPUT = 24000;
 const MAX_UPLOAD_BYTES = 2 * 1024 * 1024;
 const MAX_ATTACHMENTS = 3;
@@ -58,9 +58,8 @@ async function getAdmin() {
 
 async function requireEntitlement(db, uid, productId) {
   const account = await db.collection('askScreenAccounts').doc(uid).get();
-  const accountData = account.exists ? account.data() : {};
-  const subscriptions = accountData.productSubscriptions || {};
-  const sub = productId === 'core' ? accountData.subscription : subscriptions[productId];
+  const subscriptions = account.exists ? account.data().productSubscriptions || {} : {};
+  const sub = subscriptions[productId];
   const expiry = timestampMillis(sub && sub.currentPeriodEnd);
   if (!sub || sub.status !== 'active' || !Number.isFinite(expiry) || expiry <= Date.now()) {
     const error = new Error('SUBSCRIPTION_REQUIRED');

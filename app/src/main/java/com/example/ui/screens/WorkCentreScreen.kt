@@ -205,9 +205,6 @@ fun WorkCentreScreen() {
                             JSONObject(body)
                         }
                     }
-                    val coreSubscription = account.optJSONObject("subscription") ?: JSONObject()
-                    val coreExpiry = coreSubscription.optString("currentPeriodEnd").takeIf { it.isNotBlank() && it != "null" }
-                    subscriptionById["core"] = coreSubscription.optString("status", "inactive") to coreExpiry
                     val subscriptions = account.optJSONArray("productSubscriptions")
                     if (subscriptions != null) {
                         for (index in 0 until subscriptions.length()) {
@@ -233,7 +230,7 @@ fun WorkCentreScreen() {
                 val access = subscriptionById[id]
                 val product = WorkCentreProduct(name, id, cents, access?.first ?: "inactive", access?.second)
                 if (id == "email_management") emailProduct = product
-                else mapped.add(product)
+                else if (id != "core") mapped.add(product)
             }
             products = mapped
             liveCatalogueLoaded = true
