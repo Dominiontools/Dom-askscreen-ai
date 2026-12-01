@@ -135,6 +135,17 @@ async function run() {
   const workUnauthenticated = await workServiceHandler({ httpMethod: 'GET', headers: {}, queryStringParameters: { productId: 'crm' } });
   assert.equal(workUnauthenticated.statusCode, 401);
   console.log('PASS Work Centre workspace authentication and method gates');
+  assert.equal(workServiceTests.PRODUCTS.has('core'), true, 'Core AI must be available in the Work Centre catalogue');
+  assert.equal(typeof workServiceTests.SERVICE_GUIDES.core, 'string');
+  const activeCoreDb = { collection: () => ({ doc: () => ({ get: async () => ({
+    exists: true, data: () => ({ subscription: { status: 'active', currentPeriodEnd: new Date(Date.now() + 60_000) } })
+  }) }) }) };
+  await workServiceTests.requireEntitlement(activeCoreDb, 'core-user', 'core');
+  const expiredCoreDb = { collection: () => ({ doc: () => ({ get: async () => ({
+    exists: true, data: () => ({ subscription: { status: 'active', currentPeriodEnd: new Date(Date.now() - 60_000) } })
+  }) }) }) };
+  await assert.rejects(() => workServiceTests.requireEntitlement(expiredCoreDb, 'core-user', 'core'), error => error.statusCode === 402);
+  console.log('PASS Core AI catalogue visibility and main-subscription entitlement enforcement');
 
   const defaultPricing = normalizeCatalog(DEFAULT_PRODUCTS);
   assert.equal(defaultPricing.length, 22, 'The catalogue must include core, specialist products and separate email management');
