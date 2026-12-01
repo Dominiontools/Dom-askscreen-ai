@@ -54,10 +54,10 @@ fun HomeScreen(
     val prefs = remember { AskScreenApp.instance.preferencesManager }
     val http = remember { OkHttpClient() }
     var announcement by remember { mutableStateOf("") }
-    var isFeasibleMode by remember { mutableStateOf(prefs.isFeasibleMode) }
-    var isClassMode by remember { mutableStateOf(prefs.isClassMode) }
-    var isSpecificTaskEnabled by remember { mutableStateOf(prefs.isSpecificTaskEnabled) }
-    var specificTaskInstructions by remember { mutableStateOf(prefs.specificTaskInstructions) }
+    val isFeasibleMode by prefs.feasibleModeFlow.collectAsState()
+    val isClassMode by prefs.classModeFlow.collectAsState()
+    val isSpecificTaskEnabled by prefs.specificTaskEnabledFlow.collectAsState()
+    val specificTaskInstructions by prefs.specificTaskInstructionsFlow.collectAsState()
 
     LaunchedEffect(prefs.backendUrl) {
         val configured = prefs.backendUrl.trim().trimEnd('/')
@@ -254,19 +254,19 @@ fun HomeScreen(
             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("ASSISTANT MODES", color = ElectricCyan, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    FilterChip(selected = isFeasibleMode, onClick = { isFeasibleMode = true; prefs.isFeasibleMode = true }, label = { Text("Feasible") })
-                    FilterChip(selected = !isFeasibleMode, onClick = { isFeasibleMode = false; prefs.isFeasibleMode = false }, label = { Text("Infeasible") })
+                    FilterChip(selected = isFeasibleMode, onClick = { prefs.isFeasibleMode = true }, label = { Text("Feasible") })
+                    FilterChip(selected = !isFeasibleMode, onClick = { prefs.isFeasibleMode = false }, label = { Text("Infeasible") })
                     Spacer(Modifier.weight(1f))
                     Text("Class Mode", color = Color.White, fontSize = 11.sp)
-                    Switch(checked = isClassMode, onCheckedChange = { isClassMode = it; prefs.isClassMode = it })
+                    Switch(checked = isClassMode, onCheckedChange = { prefs.isClassMode = it })
                 }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                     Text("Specific Task", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                    Switch(checked = isSpecificTaskEnabled, onCheckedChange = { isSpecificTaskEnabled = it; prefs.isSpecificTaskEnabled = it })
+                    Switch(checked = isSpecificTaskEnabled, onCheckedChange = { prefs.isSpecificTaskEnabled = it })
                 }
                 OutlinedTextField(
                     value = specificTaskInstructions,
-                    onValueChange = { specificTaskInstructions = it; prefs.specificTaskInstructions = it },
+                    onValueChange = { prefs.specificTaskInstructions = it },
                     modifier = Modifier.fillMaxWidth(),
                     label = { Text("Specific task instructions") },
                     placeholder = { Text("Type the exact task, format or answer rules…") },
