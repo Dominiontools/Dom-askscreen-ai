@@ -113,6 +113,14 @@ class PreferencesManager(context: Context) {
 
     private val _assistantEnabledFlow = MutableStateFlow(isAssistantEnabled)
     val assistantEnabledFlow: StateFlow<Boolean> = _assistantEnabledFlow
+    private val _feasibleModeFlow = MutableStateFlow(prefs.getBoolean(KEY_FEASIBLE_MODE, true))
+    val feasibleModeFlow: StateFlow<Boolean> = _feasibleModeFlow
+    private val _classModeFlow = MutableStateFlow(prefs.getBoolean(KEY_CLASS_MODE, false))
+    val classModeFlow: StateFlow<Boolean> = _classModeFlow
+    private val _specificTaskEnabledFlow = MutableStateFlow(prefs.getBoolean(KEY_SPECIFIC_TASK_ENABLED, false))
+    val specificTaskEnabledFlow: StateFlow<Boolean> = _specificTaskEnabledFlow
+    private val _specificTaskInstructionsFlow = MutableStateFlow(prefs.getString(KEY_SPECIFIC_TASK_TEXT, "") ?: "")
+    val specificTaskInstructionsFlow: StateFlow<String> = _specificTaskInstructionsFlow
 
     var isAssistantEnabled: Boolean
         get() = prefs.getBoolean(KEY_ASSISTANT_ENABLED, false)
@@ -229,20 +237,20 @@ class PreferencesManager(context: Context) {
     /** Feasible mode asks for practical solutions; false selects Infeasible analysis mode. */
     var isFeasibleMode: Boolean
         get() = prefs.getBoolean(KEY_FEASIBLE_MODE, true)
-        set(value) = prefs.edit().putBoolean(KEY_FEASIBLE_MODE, value).apply()
+        set(value) { prefs.edit().putBoolean(KEY_FEASIBLE_MODE, value).apply(); _feasibleModeFlow.value = value }
 
     /** Class Mode adapts answers to classroom and learning tasks. */
     var isClassMode: Boolean
         get() = prefs.getBoolean(KEY_CLASS_MODE, false)
-        set(value) = prefs.edit().putBoolean(KEY_CLASS_MODE, value).apply()
+        set(value) { prefs.edit().putBoolean(KEY_CLASS_MODE, value).apply(); _classModeFlow.value = value }
 
     var isSpecificTaskEnabled: Boolean
         get() = prefs.getBoolean(KEY_SPECIFIC_TASK_ENABLED, false)
-        set(value) = prefs.edit().putBoolean(KEY_SPECIFIC_TASK_ENABLED, value).apply()
+        set(value) { prefs.edit().putBoolean(KEY_SPECIFIC_TASK_ENABLED, value).apply(); _specificTaskEnabledFlow.value = value }
 
     var specificTaskInstructions: String
         get() = prefs.getString(KEY_SPECIFIC_TASK_TEXT, "") ?: ""
-        set(value) = prefs.edit().putString(KEY_SPECIFIC_TASK_TEXT, value).apply()
+        set(value) { prefs.edit().putString(KEY_SPECIFIC_TASK_TEXT, value).apply(); _specificTaskInstructionsFlow.value = value }
 
     /** Persistable CV document selected by the user in Settings. */
     var cvDocumentUri: String
