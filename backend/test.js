@@ -219,6 +219,11 @@ async function run() {
     'Free trials fail closed when the launch timestamp is not configured');
   assert.equal(isEligibleForFreeTrial('not-a-date', '2026-11-15T00:00:00.000Z'), false,
     'Invalid account creation timestamps are not eligible');
+  assert.equal(askScreenTests.FEATURE_FIELDS.screen, 'aiQuestionsUsed');
+  assert.equal(askScreenTests.FEATURE_FIELDS.spoken, 'aiQuestionsUsed',
+    'Screen and spoken requests must share the same two-question lifetime allowance');
+  assert.equal(askScreenTests.DEFAULT_FREE_FEATURE_LIMIT, 2,
+    'The AI free trial must always be exactly two questions');
   console.log('PASS Free-trial eligibility is limited to new accounts after configured launch');
   assert.equal(featureForRequest({ queryType: 'SCREEN', feature: 'spoken' }), 'screen',
     'A client cannot relabel a screen request as spoken to change usage accounting');
