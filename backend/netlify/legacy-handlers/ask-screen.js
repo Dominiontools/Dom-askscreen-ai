@@ -123,9 +123,10 @@ function featureForRequest(raw) {
   return 'screen';
 }
 
+// Screen and spoken AI requests share one lifetime allowance: exactly two AI questions total.
 const FEATURE_FIELDS = {
-  screen: 'screenAnswersUsed',
-  spoken: 'spokenAnswersUsed',
+  screen: 'aiQuestionsUsed',
+  spoken: 'aiQuestionsUsed',
   transcription: 'transcriptionsUsed'
 };
 const DEFAULT_FREE_FEATURE_LIMIT = 2;
@@ -158,8 +159,9 @@ async function reserveFeatureUse(uid, feature, requestId) {
     error.feature = feature;
     throw error;
   }
-  const configuredLimit = Number.isInteger(config.freeTrialLimit) && config.freeTrialLimit >= 0 && config.freeTrialLimit <= 10
-    ? config.freeTrialLimit : DEFAULT_FREE_FEATURE_LIMIT;
+  // The new-account AI trial is fixed at two questions. Do not let a mutable
+  // dashboard setting accidentally expand or reset the lifetime allowance.
+  const configuredLimit = DEFAULT_FREE_FEATURE_LIMIT;
   const ref = db.collection('askScreenAccounts').doc(uid);
   const field = FEATURE_FIELDS[feature];
   return db.runTransaction(async transaction => {
@@ -896,4 +898,4 @@ exports.featureForRequest = featureForRequest;
 exports.verifyUser = verifyUser;
 exports.reserveFeatureUse = reserveFeatureUse;
 exports.isEligibleForFreeTrial = isEligibleForFreeTrial;
-exports._test = { getProviders, openAiMessages, normalizePayload, classifyProviderFailure, isGeminiKeyRotationError, PROVIDER_TIMEOUT_MS, ROUTER_DEADLINE_MS };
+exports._test = { getProviders, openAiMessages, normalizePayload, classifyProviderFailure, isGeminiKeyRotationError, FEATURE_FIELDS, DEFAULT_FREE_FEATURE_LIMIT, PROVIDER_TIMEOUT_MS, ROUTER_DEADLINE_MS };
