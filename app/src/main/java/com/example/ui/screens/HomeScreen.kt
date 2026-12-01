@@ -54,6 +54,10 @@ fun HomeScreen(
     val prefs = remember { AskScreenApp.instance.preferencesManager }
     val http = remember { OkHttpClient() }
     var announcement by remember { mutableStateOf("") }
+    var isFeasibleMode by remember { mutableStateOf(prefs.isFeasibleMode) }
+    var isClassMode by remember { mutableStateOf(prefs.isClassMode) }
+    var isSpecificTaskEnabled by remember { mutableStateOf(prefs.isSpecificTaskEnabled) }
+    var specificTaskInstructions by remember { mutableStateOf(prefs.specificTaskInstructions) }
 
     LaunchedEffect(prefs.backendUrl) {
         val configured = prefs.backendUrl.trim().trimEnd('/')
@@ -239,6 +243,46 @@ fun HomeScreen(
         }
 
         Spacer(modifier = Modifier.height(20.dp))
+
+        // MAIN DASHBOARD: saved modes and Specific Task controls
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(16.dp),
+            color = Slate900,
+            border = BorderStroke(1.dp, Slate700)
+        ) {
+            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("ASSISTANT MODES", color = ElectricCyan, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    FilterChip(selected = isFeasibleMode, onClick = { isFeasibleMode = true; prefs.isFeasibleMode = true }, label = { Text("Feasible") })
+                    FilterChip(selected = !isFeasibleMode, onClick = { isFeasibleMode = false; prefs.isFeasibleMode = false }, label = { Text("Infeasible") })
+                    Spacer(Modifier.weight(1f))
+                    Text("Class Mode", color = Color.White, fontSize = 11.sp)
+                    Switch(checked = isClassMode, onCheckedChange = { isClassMode = it; prefs.isClassMode = it })
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Text("Specific Task", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                    Switch(checked = isSpecificTaskEnabled, onCheckedChange = { isSpecificTaskEnabled = it; prefs.isSpecificTaskEnabled = it })
+                }
+                OutlinedTextField(
+                    value = specificTaskInstructions,
+                    onValueChange = { specificTaskInstructions = it; prefs.specificTaskInstructions = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("Specific task instructions") },
+                    placeholder = { Text("Type the exact task, format or answer rules…") },
+                    minLines = 2,
+                    colors = OutlinedTextFieldDefaults.colors(focusedTextColor = Color.White, unfocusedTextColor = Color.White, focusedBorderColor = ElectricCyan, unfocusedBorderColor = Slate700)
+                )
+                Text(
+                    if (isSpecificTaskEnabled && specificTaskInstructions.isNotBlank()) "Specific Task is ON." else "Specific Task is OFF or has no saved instructions.",
+                    color = if (isSpecificTaskEnabled && specificTaskInstructions.isNotBlank()) ElectricCyan else Slate400,
+                    fontSize = 10.sp
+                )
+                TextButton(onClick = onNavigateToSettings) { Text("Open Settings • CV & more", color = ElectricCyan) }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(16.dp))
 
         // PERMISSION CHECKLIST CARD
         Text(
