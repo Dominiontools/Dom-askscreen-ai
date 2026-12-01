@@ -366,6 +366,24 @@ fun AdminScreen(onBack: () -> Unit) {
         loaded = true
     }
 
+    LaunchedEffect(Unit) {
+        val savedAdminToken = prefs.adminSessionToken
+        if (savedAdminToken.isNotBlank()) {
+            idToken = savedAdminToken
+            busy = true
+            try {
+                loadData(savedAdminToken)
+            } catch (e: Exception) {
+                prefs.clearAdminSessionToken()
+                idToken = ""
+                loaded = false
+                error = "Your saved administrator session expired or is no longer valid. Please sign in again."
+            } finally {
+                busy = false
+            }
+        }
+    }
+
     fun refresh() {
         if (idToken.isBlank()) return
         scope.launch {
@@ -589,9 +607,11 @@ fun AdminScreen(onBack: () -> Unit) {
                                     }
                                 }
                                 idToken=token
+                                prefs.adminSessionToken = token
                                 adminAccessCode=""
                                 loadData(token)
                             } catch(e:Exception) {
+                                prefs.clearAdminSessionToken()
                                 idToken=""
                                 loaded=false
                                 error=e.message ?: "Admin sign-in failed or this account is not authorized."
@@ -605,7 +625,7 @@ fun AdminScreen(onBack: () -> Unit) {
         } else {
             Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
                 Button(onClick={refresh()},enabled=!busy,modifier=Modifier.weight(1f)) { Icon(Icons.Default.Refresh,contentDescription=null); Spacer(Modifier.width(6.dp)); Text("Refresh data") }
-                OutlinedButton(onClick={idToken="";loaded=false;users=emptyList();payments=emptyList();supportTickets=emptyList();auditLogs=emptyList();activityLogs=emptyList();error=null}) { Text("Sign out") }
+                OutlinedButton(onClick={prefs.clearAdminSessionToken();idToken="";loaded=false;users=emptyList();payments=emptyList();supportTickets=emptyList();auditLogs=emptyList();activityLogs=emptyList();error=null}) { Text("Sign out") }
             }
             Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
                 AdminMetric("Registered users",totalUsers.toString(),Modifier.weight(1f))
