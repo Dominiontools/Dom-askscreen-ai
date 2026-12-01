@@ -87,12 +87,12 @@ exports.handler = async event => {
         disabled: Boolean(user.disabled),
         emailVerified: Boolean(user.emailVerified),
         usage: {
-          aiQuestions: Number(usage.aiQuestionsUsed || 0),
+          aiQuestions: Math.max(Number(usage.aiQuestionsUsed || 0), Number(usage.screenAnswersUsed || 0) + Number(usage.spokenAnswersUsed || 0)),
           transcription: Number(usage.transcriptionsUsed || 0)
         },
         freeTrial: {
           eligible: freeTrialEligible,
-          aiQuestionsRemaining: freeTrialEligible ? Math.max(0, freeTrialLimit - Number(usage.aiQuestionsUsed || 0)) : 0,
+          aiQuestionsRemaining: freeTrialEligible ? Math.max(0, freeTrialLimit - Math.max(Number(usage.aiQuestionsUsed || 0), Number(usage.screenAnswersUsed || 0) + Number(usage.spokenAnswersUsed || 0))) : 0,
           transcriptionRemaining: freeTrialEligible ? Math.max(0, freeTrialLimit - Number(usage.transcriptionsUsed || 0)) : 0
         },
         subscription: {
