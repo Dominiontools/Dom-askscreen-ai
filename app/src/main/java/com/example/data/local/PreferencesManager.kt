@@ -2,6 +2,9 @@ package com.example.data.local
 
 import android.content.Context
 import android.content.SharedPreferences
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
+import android.util.Base64
 import com.example.data.model.WindowSizePreset
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -11,6 +14,11 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONObject
 import java.util.concurrent.TimeUnit
+import java.security.KeyStore
+import javax.crypto.Cipher
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
+import javax.crypto.spec.GCMParameterSpec
 
 class PreferencesManager(context: Context) {
     private val prefs: SharedPreferences =
@@ -38,8 +46,64 @@ class PreferencesManager(context: Context) {
         private const val KEY_AUTO_MONITOR_INTERVAL = "auto_monitor_interval_ms"
         private const val KEY_AUDIO_LANGUAGE_TAG = "audio_language_tag"
         private const val KEY_CLASSROOM_PRIVACY_MODE = "classroom_privacy_mode"
+        private const val ADMIN_SESSION_KEY_ALIAS = "askscreen_admin_session_aes"
+        private const val ADMIN_SESSION_IV = "admin_session_iv"
+        private const val ADMIN_SESSION_CIPHERTEXT = "admin_session_ciphertext"
+        private val adminSessionLock = Any()
         const val DEFAULT_BACKEND_URL = "https://domaskscreenai.netlify.app/.netlify/functions/ask-screen"
         const val BOOTSTRAP_ADMIN_SETTINGS_URL = "https://domaskscreenai.netlify.app/.netlify/functions/admin-settings"
+    }
+
+    /** Stores only the administrator bearer session, encrypted with an Android Keystore AES-GCM key. */
+    private val adminSessionPrefs: SharedPreferences =
+        context.getSharedPreferences("askscreen_admin_secure", Context.MODE_PRIVATE)
+
+    var adminSessionToken: String
+        get() = synchronized(adminSessionLock) {
+            try {
+                val ivText = adminSessionPrefs.getString(ADMIN_SESSION_IV, null) ?: return@synchronized ""
+                val cipherText = adminSessionPrefs.getString(ADMIN_SESSION_CIPHERTEXT, null) ?: return@synchronized ""
+                val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+                cipher.init(Cipher.DECRYPT_MODE, getOrCreateAdminSessionKey(), GCMParameterSpec(128, Base64.decode(ivText, Base64.NO_WRAP)))
+                String(cipher.doFinal(Base64.decode(cipherText, Base64.NO_WRAP)), Charsets.UTF_8)
+            } catch (_: Exception) {
+                adminSessionPrefs.edit().clear().commit()
+                ""
+            }
+        }
+        set(value) = synchronized(adminSessionLock) {
+            if (value.isBlank()) {
+                adminSessionPrefs.edit().clear().commit()
+            } else {
+                val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+                cipher.init(Cipher.ENCRYPT_MODE, getOrCreateAdminSessionKey())
+                val encrypted = cipher.doFinal(value.toByteArray(Charsets.UTF_8))
+                val saved = adminSessionPrefs.edit()
+                    .putString(ADMIN_SESSION_IV, Base64.encodeToString(cipher.iv, Base64.NO_WRAP))
+                    .putString(ADMIN_SESSION_CIPHERTEXT, Base64.encodeToString(encrypted, Base64.NO_WRAP))
+                    .commit()
+                if (!saved) throw IllegalStateException("Could not securely save the administrator session.")
+            }
+            Unit
+        }
+
+    fun clearAdminSessionToken() { adminSessionToken = "" }
+
+    private fun getOrCreateAdminSessionKey(): SecretKey {
+        val keyStore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        (keyStore.getKey(ADMIN_SESSION_KEY_ALIAS, null) as? SecretKey)?.let { return it }
+        val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
+        generator.init(
+            KeyGenParameterSpec.Builder(
+                ADMIN_SESSION_KEY_ALIAS,
+                KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT
+            )
+                .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+                .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+                .setRandomizedEncryptionRequired(true)
+                .build()
+        )
+        return generator.generateKey()
     }
 
     private val _assistantEnabledFlow = MutableStateFlow(isAssistantEnabled)
