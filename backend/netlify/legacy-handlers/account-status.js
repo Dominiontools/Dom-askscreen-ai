@@ -133,7 +133,7 @@ exports.handler = async event => {
     const features = config.features || {};
     const count = field => Math.max(0, Number(usage[field] || 0));
     const remaining = field => paid ? null : (eligible ? Math.max(0, limit - count(field)) : 0);
-    const aiQuestionsUsed = count('aiQuestionsUsed');
+    const aiQuestionsUsed = Math.max(count('aiQuestionsUsed'), count('screenAnswersUsed') + count('spokenAnswersUsed'));
     return json(200, {
       email: authUser.email || '',
       emailVerified: Boolean(authUser.emailVerified),
