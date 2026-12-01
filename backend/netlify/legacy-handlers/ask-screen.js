@@ -114,6 +114,16 @@ async function verifyUser(event) {
   }
 }
 
+function getFeatureUsageCount(usage, field) {
+  if (field === 'aiQuestionsUsed') {
+    // Preserve any lifetime use recorded by the previous separate screen/spoken counters.
+    const current = Number(usage.aiQuestionsUsed || 0);
+    const legacyTotal = Number(usage.screenAnswersUsed || 0) + Number(usage.spokenAnswersUsed || 0);
+    return Math.max(0, current, legacyTotal);
+  }
+  return Math.max(0, Number(usage[field] || 0));
+}
+
 function featureForRequest(raw) {
   // Never trust a client-supplied feature label for usage accounting.
   // Transcript-only usage is recorded by the separate authenticated endpoint.
@@ -177,7 +187,7 @@ async function reserveFeatureUse(uid, feature, requestId) {
     // Never grant paid access without a valid, unexpired subscription end date.
     const paid = subscription.status === 'active' &&
       Number.isFinite(periodEndMs) && periodEndMs > Date.now();
-    const used = Number(usage[field] || 0);
+    const used = getFeatureUsageCount(usage, field);
     // Older/returning accounts are never granted the new-user trial, even if their
     // Firestore usage document is missing or has been recreated.
     if (!paid && !trialEligible) {
@@ -898,4 +908,4 @@ exports.featureForRequest = featureForRequest;
 exports.verifyUser = verifyUser;
 exports.reserveFeatureUse = reserveFeatureUse;
 exports.isEligibleForFreeTrial = isEligibleForFreeTrial;
-exports._test = { getProviders, openAiMessages, normalizePayload, classifyProviderFailure, isGeminiKeyRotationError, FEATURE_FIELDS, DEFAULT_FREE_FEATURE_LIMIT, PROVIDER_TIMEOUT_MS, ROUTER_DEADLINE_MS };
+exports._test = { getProviders, openAiMessages, normalizePayload, classifyProviderFailure, isGeminiKeyRotationError, FEATURE_FIELDS, DEFAULT_FREE_FEATURE_LIMIT, getFeatureUsageCount, PROVIDER_TIMEOUT_MS, ROUTER_DEADLINE_MS };
