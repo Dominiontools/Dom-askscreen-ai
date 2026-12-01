@@ -58,10 +58,10 @@ fun SettingsScreen() {
     var monitorInterval by remember { mutableFloatStateOf(prefs.autoMonitorIntervalMs.toFloat() / 1000f) }
     var audioLanguageTag by remember { mutableStateOf(prefs.audioLanguageTag) }
     var isClassroomPrivacyMode by remember { mutableStateOf(prefs.isClassroomPrivacyMode) }
-    var isFeasibleMode by remember { mutableStateOf(prefs.isFeasibleMode) }
-    var isClassMode by remember { mutableStateOf(prefs.isClassMode) }
-    var isSpecificTaskEnabled by remember { mutableStateOf(prefs.isSpecificTaskEnabled) }
-    var specificTaskInstructions by remember { mutableStateOf(prefs.specificTaskInstructions) }
+    val isFeasibleMode by prefs.feasibleModeFlow.collectAsState()
+    val isClassMode by prefs.classModeFlow.collectAsState()
+    val isSpecificTaskEnabled by prefs.specificTaskEnabledFlow.collectAsState()
+    val specificTaskInstructions by prefs.specificTaskInstructionsFlow.collectAsState()
     var cvDocumentUri by remember { mutableStateOf(prefs.cvDocumentUri) }
 
     val cvDocumentPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -129,29 +129,29 @@ fun SettingsScreen() {
                     Text("Feasible Mode", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                     Text("Prioritize practical actions that can realistically be completed.", color = Slate400, fontSize = 11.sp)
                 }
-                Switch(checked = isFeasibleMode, onCheckedChange = { isFeasibleMode = it; prefs.isFeasibleMode = it }, colors = SwitchDefaults.colors(checkedTrackColor = ElectricCyan))
+                Switch(checked = isFeasibleMode, onCheckedChange = { prefs.isFeasibleMode = it }, colors = SwitchDefaults.colors(checkedTrackColor = ElectricCyan))
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text("Infeasible Mode", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                     Text("Explain honestly when a task cannot be completed under the stated conditions.", color = Slate400, fontSize = 11.sp)
                 }
-                Switch(checked = !isFeasibleMode, onCheckedChange = { isFeasibleMode = !it; prefs.isFeasibleMode = !it }, colors = SwitchDefaults.colors(checkedTrackColor = ElectricCyan))
+                Switch(checked = !isFeasibleMode, onCheckedChange = { prefs.isFeasibleMode = !it }, colors = SwitchDefaults.colors(checkedTrackColor = ElectricCyan))
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text("Class Mode", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                     Text("Adapt answers to classroom lessons and learning activities.", color = Slate400, fontSize = 11.sp)
                 }
-                Switch(checked = isClassMode, onCheckedChange = { isClassMode = it; prefs.isClassMode = it }, colors = SwitchDefaults.colors(checkedTrackColor = ElectricCyan))
+                Switch(checked = isClassMode, onCheckedChange = { prefs.isClassMode = it }, colors = SwitchDefaults.colors(checkedTrackColor = ElectricCyan))
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Text("Specific Task Mode", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                Switch(checked = isSpecificTaskEnabled, onCheckedChange = { isSpecificTaskEnabled = it; prefs.isSpecificTaskEnabled = it }, colors = SwitchDefaults.colors(checkedTrackColor = ElectricCyan))
+                Switch(checked = isSpecificTaskEnabled, onCheckedChange = { prefs.isSpecificTaskEnabled = it }, colors = SwitchDefaults.colors(checkedTrackColor = ElectricCyan))
             }
             OutlinedTextField(
                 value = specificTaskInstructions,
-                onValueChange = { specificTaskInstructions = it; prefs.specificTaskInstructions = it },
+                onValueChange = { prefs.specificTaskInstructions = it },
                 modifier = Modifier.fillMaxWidth(),
                 label = { Text("Saved specific task instructions") },
                 placeholder = { Text("Enter the exact task, format or answer rules…") },
