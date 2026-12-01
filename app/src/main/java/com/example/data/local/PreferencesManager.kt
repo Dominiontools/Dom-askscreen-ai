@@ -93,6 +93,7 @@ class PreferencesManager(context: Context) {
                     .commit()
                 if (!saved) throw IllegalStateException("Could not securely save the administrator session.")
             }
+            Unit
         }
 
     fun clearAdminSessionToken() {
