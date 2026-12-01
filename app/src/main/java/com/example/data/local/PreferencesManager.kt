@@ -46,6 +46,11 @@ class PreferencesManager(context: Context) {
         private const val KEY_AUTO_MONITOR_INTERVAL = "auto_monitor_interval_ms"
         private const val KEY_AUDIO_LANGUAGE_TAG = "audio_language_tag"
         private const val KEY_CLASSROOM_PRIVACY_MODE = "classroom_privacy_mode"
+        private const val KEY_FEASIBLE_MODE = "feasible_mode"
+        private const val KEY_CLASS_MODE = "class_mode"
+        private const val KEY_SPECIFIC_TASK_ENABLED = "specific_task_enabled"
+        private const val KEY_SPECIFIC_TASK_TEXT = "specific_task_text"
+        private const val KEY_CV_DOCUMENT_URI = "cv_document_uri"
         private const val ADMIN_SESSION_KEY_ALIAS = "askscreen_admin_session_aes"
         private const val ADMIN_SESSION_IV = "admin_session_iv"
         private const val ADMIN_SESSION_CIPHERTEXT = "admin_session_ciphertext"
@@ -220,6 +225,29 @@ class PreferencesManager(context: Context) {
     var isClassroomPrivacyMode: Boolean
         get() = prefs.getBoolean(KEY_CLASSROOM_PRIVACY_MODE, false)
         set(value) = prefs.edit().putBoolean(KEY_CLASSROOM_PRIVACY_MODE, value).apply()
+
+    /** Feasible mode asks for practical solutions; false selects Infeasible analysis mode. */
+    var isFeasibleMode: Boolean
+        get() = prefs.getBoolean(KEY_FEASIBLE_MODE, true)
+        set(value) = prefs.edit().putBoolean(KEY_FEASIBLE_MODE, value).apply()
+
+    /** Class Mode adapts answers to classroom and learning tasks. */
+    var isClassMode: Boolean
+        get() = prefs.getBoolean(KEY_CLASS_MODE, false)
+        set(value) = prefs.edit().putBoolean(KEY_CLASS_MODE, value).apply()
+
+    var isSpecificTaskEnabled: Boolean
+        get() = prefs.getBoolean(KEY_SPECIFIC_TASK_ENABLED, false)
+        set(value) = prefs.edit().putBoolean(KEY_SPECIFIC_TASK_ENABLED, value).apply()
+
+    var specificTaskInstructions: String
+        get() = prefs.getString(KEY_SPECIFIC_TASK_TEXT, "") ?: ""
+        set(value) = prefs.edit().putString(KEY_SPECIFIC_TASK_TEXT, value).apply()
+
+    /** Persistable CV document selected by the user in Settings. */
+    var cvDocumentUri: String
+        get() = prefs.getString(KEY_CV_DOCUMENT_URI, "") ?: ""
+        set(value) = prefs.edit().putString(KEY_CV_DOCUMENT_URI, value).apply()
 
     /** Speech recognition language: device default, English (Nigeria), or Yoruba (Nigeria). */
     var audioLanguageTag: String
