@@ -94,7 +94,6 @@ fun AdminScreen(onBack: () -> Unit) {
     var screenEnabled by remember { mutableStateOf(true) }
     var spokenEnabled by remember { mutableStateOf(true) }
     var transcriptionEnabled by remember { mutableStateOf(true) }
-    var freeTrialLimit by remember { mutableStateOf("2") }
     var pricingRows by remember { mutableStateOf<List<AdminPriceRow>>(emptyList()) }
     var bundleDiscountPercent by remember { mutableStateOf("10") }
     var totalUsers by remember { mutableIntStateOf(0) }
@@ -196,7 +195,6 @@ fun AdminScreen(onBack: () -> Unit) {
         screenEnabled = features.optBoolean("screen",true)
         spokenEnabled = features.optBoolean("spoken",true)
         transcriptionEnabled = features.optBoolean("transcription",true)
-        freeTrialLimit = "2"
         bundleDiscountPercent = settings.optInt("bundleDiscountPercent",10).toString()
         val priceArray = settings.optJSONArray("pricing")
         if (priceArray != null) {
