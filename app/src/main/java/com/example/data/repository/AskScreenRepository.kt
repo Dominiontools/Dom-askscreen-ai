@@ -103,14 +103,14 @@ class AskScreenRepository(private val context: Context) {
             }
             val contextualPrompt = buildString {
                 append(prompt)
-                append("\\n\\n[DOM ASK AI RESPONSE RULES]")
-                append("\\nPreserve exactly what the speaker said, including names, pronouns, gender and meaning. Never change a boy into a girl or a girl into a boy, and never invent words or facts.")
-                append(if (prefs.isFeasibleMode) "\\nMode: FEASIBLE. Give realistic, achievable steps and state genuine limitations." else "\\nMode: INFEASIBLE. Assess what cannot be done under the stated conditions and explain why honestly; never pretend it is possible.")
-                if (prefs.isClassMode) append("\\nClass Mode: answer in the context of classroom learning and follow the teacher's or task's actual instructions.")
+                append("\n\n[DOM ASK AI RESPONSE RULES]")
+                append("\nPreserve exactly what the speaker said, including names, pronouns, gender and meaning. Never change a boy into a girl or a girl into a boy, and never invent words or facts.")
+                append(if (prefs.isFeasibleMode) "\nMode: FEASIBLE. Give realistic, achievable steps and state genuine limitations." else "\nMode: INFEASIBLE. Assess what cannot be done under the stated conditions and explain why honestly; never pretend it is possible.")
+                if (prefs.isClassMode) append("\nClass Mode: answer in the context of classroom learning and follow the teacher's or task's actual instructions.")
                 if (prefs.isSpecificTaskEnabled && prefs.specificTaskInstructions.isNotBlank()) {
-                    append("\\nSpecific Task instructions (must follow): ").append(prefs.specificTaskInstructions)
+                    append("\nSpecific Task instructions (must follow): ").append(prefs.specificTaskInstructions)
                 }
-                if (cvAttached) append("\\nThe user's CV is attached. Use it as the source of truth for qualifications and experience; do not invent or alter personal history.")
+                if (cvAttached) append("\nThe user's CV is attached. Use it as the source of truth for qualifications and experience; do not invent or alter personal history.")
             }
             if (backendUrl.isBlank() || !backendUrl.startsWith("https://")) {
                 throw Exception("BACKEND_UNAVAILABLE: AskScreen could not load its central server configuration. Please try again.")
