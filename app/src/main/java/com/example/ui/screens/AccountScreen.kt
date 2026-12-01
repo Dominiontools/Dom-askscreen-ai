@@ -206,7 +206,6 @@ fun AccountScreen(onAdminAccess: () -> Unit = {}, onSupportAccess: () -> Unit = 
                             val periodEnd = subscription.optString("currentPeriodEnd").takeIf { it.isNotBlank() && it != "null" } ?: "Not available"
                             Text("Period ends: $periodEnd", color = Slate400, fontSize = 11.sp)
                         } else if (trial.optBoolean("eligible")) {
-                            val limit = trial.optInt("limit", 2)
                             Text("Free trial: exactly 2 AI questions total", color = Slate300, fontSize = 12.sp)
                             Text("AI questions: ${usage.optInt("aiQuestions")}/2 used • ${trial.optInt("aiQuestionsRemaining")} remaining", color = Slate300, fontSize = 12.sp)
                             Text("Transcription: ${usage.optInt("transcription")}/2 used • ${trial.optInt("transcriptionRemaining")} remaining", color = Slate300, fontSize = 12.sp)
