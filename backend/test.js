@@ -44,6 +44,13 @@ async function run() {
   delete process.env.GEMINI_API_KEY_4;
   delete process.env.GEMINI_API_KEY_5;
   delete process.env.GEMINI_API_KEY_6;
+  const responsePolicy = askScreenTests.SYSTEM_INSTRUCTION;
+  assert.match(responsePolicy, /Prioritize correctness over speed/);
+  assert.match(responsePolicy, /source material as the primary authority/);
+  assert.match(responsePolicy, /write naturally and clearly in human-sounding language/);
+  assert.match(responsePolicy, /When transcribing, preserve the speaker’s actual words/);
+  assert.match(responsePolicy, /\[unclear\]/);
+  assert.match(responsePolicy, /Never guess, fabricate facts/);
   const visionPayload = { images: [{ mimeType: 'image/jpeg', data: Buffer.from('frame').toString('base64') }], files: [], audio: null };
   const visionProviders = askScreenTests.getProviders(visionPayload);
   assert.deepEqual(visionProviders.map(provider => provider.name), ['Groq', 'Cloudflare']);
