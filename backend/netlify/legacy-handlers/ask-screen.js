@@ -912,4 +912,4 @@ exports.featureForRequest = featureForRequest;
 exports.verifyUser = verifyUser;
 exports.reserveFeatureUse = reserveFeatureUse;
 exports.isEligibleForFreeTrial = isEligibleForFreeTrial;
-exports._test = { getProviders, openAiMessages, normalizePayload, classifyProviderFailure, isGeminiKeyRotationError, FEATURE_FIELDS, DEFAULT_FREE_FEATURE_LIMIT, getFeatureUsageCount, PROVIDER_TIMEOUT_MS, ROUTER_DEADLINE_MS };
+exports._test = { getProviders, openAiMessages, normalizePayload, classifyProviderFailure, isGeminiKeyRotationError, FEATURE_FIELDS, DEFAULT_FREE_FEATURE_LIMIT, getFeatureUsageCount, PROVIDER_TIMEOUT_MS, ROUTER_DEADLINE_MS, SYSTEM_INSTRUCTION };
