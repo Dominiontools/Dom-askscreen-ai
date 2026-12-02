@@ -6,6 +6,8 @@ import com.example.data.local.PreferencesManager
 import com.example.data.model.QueryType
 import com.example.data.model.WindowSizePreset
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -32,6 +34,21 @@ class ExampleRobolectricTest {
         assertEquals(90, prefs.bubbleOpacityPercent)
         assertEquals("gemini-3.8-flash", prefs.geminiModel)
         assertEquals(WindowSizePreset.MEDIUM, prefs.windowPreset)
+    }
+
+    @Test
+    fun `visible and invisible interface mode persists independently`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val first = PreferencesManager(context)
+        assertTrue(first.isInterfaceVisible)
+        first.isInterfaceVisible = false
+        assertFalse(first.isInterfaceVisible)
+        assertFalse(first.interfaceVisibleFlow.value)
+
+        val restored = PreferencesManager(context)
+        assertFalse(restored.isInterfaceVisible)
+        restored.isInterfaceVisible = true
+        assertTrue(PreferencesManager(context).isInterfaceVisible)
     }
 
     @Test

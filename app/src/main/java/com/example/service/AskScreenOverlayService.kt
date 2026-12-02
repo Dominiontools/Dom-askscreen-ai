@@ -62,10 +62,22 @@ class AskScreenOverlayService : Service() {
         const val ACTION_VOICE_INPUT = "com.example.action.VOICE_INPUT"
         const val ACTION_READ_AND_LISTEN = "com.example.action.READ_AND_LISTEN"
         const val ACTION_TOGGLE_BUBBLE = "com.example.action.TOGGLE_BUBBLE"
+        const val ACTION_TOGGLE_INTERFACE_VISIBILITY = "com.example.action.TOGGLE_INTERFACE_VISIBILITY"
         const val ACTION_AUTO_START = "com.example.action.AUTO_START"
         const val ACTION_AUTO_PAUSE = "com.example.action.AUTO_PAUSE"
         const val ACTION_AUTO_RESUME = "com.example.action.AUTO_RESUME"
         const val ACTION_AUTO_STOP = "com.example.action.AUTO_STOP"
+
+        /** Apply the saved Visible/Invisible Mode immediately when changed in Settings or Home. */
+        fun refreshInterfaceVisibility() {
+            instance?.let { service ->
+                service.applyInterfaceVisibilityMode()
+                service.updateAssistantNotification(
+                    if (service.prefs.isInterfaceVisible) "Visible Mode — assistant overlays restored"
+                    else "Invisible Mode — assistant overlays hidden"
+                )
+            }
+        }
 
         /** Reapply secure-window flags after the user changes Classroom Privacy Mode. */
         fun refreshPrivacyMode() {
@@ -126,6 +138,7 @@ class AskScreenOverlayService : Service() {
     private val currentPreset = MutableStateFlow(WindowSizePreset.MEDIUM)
     private var isBubbleVisible = true
     private var isAnswerWindowVisible = false
+    private var answerWindowWasVisibleBeforeInvisible = false
     private var isQuickMenuVisible = false
     private var autoMonitorJob: Job? = null
     @Volatile private var autoMonitorPaused = false
@@ -221,6 +234,7 @@ class AskScreenOverlayService : Service() {
 
         createFloatingBubble()
         currentPreset.value = prefs.windowPreset
+        applyInterfaceVisibilityMode()
     }
 
     private fun updateMetrics() {
@@ -244,6 +258,11 @@ class AskScreenOverlayService : Service() {
             ACTION_VOICE_INPUT -> startVoiceInput()
             ACTION_READ_AND_LISTEN -> startReadAndListenAction()
             ACTION_TOGGLE_BUBBLE -> toggleBubbleVisibility()
+            ACTION_TOGGLE_INTERFACE_VISIBILITY -> {
+                prefs.isInterfaceVisible = !prefs.isInterfaceVisible
+                applyInterfaceVisibilityMode()
+                updateAssistantNotification(if (prefs.isInterfaceVisible) "Visible Mode — assistant overlays restored" else "Invisible Mode — assistant overlays hidden")
+            }
             ACTION_AUTO_START -> startAutoMonitor()
             ACTION_AUTO_PAUSE -> pauseAutoMonitor()
             ACTION_AUTO_RESUME -> resumeAutoMonitor()
@@ -320,7 +339,8 @@ class AskScreenOverlayService : Service() {
 
         try {
             windowManager.addView(bubble, params)
-            isBubbleVisible = true
+            isBubbleVisible = prefs.isInterfaceVisible
+            bubble.visibility = if (isBubbleVisible) View.VISIBLE else View.GONE
         } catch (e: Exception) {
             Log.e("AskScreenOverlayService", "Failed to add floating bubble to WindowManager", e)
         }
@@ -334,6 +354,7 @@ class AskScreenOverlayService : Service() {
     }
 
     private fun showQuickActionMenu() {
+        if (!prefs.isInterfaceVisible) return
         if (quickMenuComposeView != null) return
         hideQuickActionMenu()
 
@@ -428,6 +449,7 @@ class AskScreenOverlayService : Service() {
     }
 
     private fun showAnswerWindow() {
+        if (!prefs.isInterfaceVisible) return
         if (answerWindowView != null) {
             answerWindowView?.visibility = View.VISIBLE
             isAnswerWindowVisible = true
@@ -593,7 +615,31 @@ class AskScreenOverlayService : Service() {
         isAnswerWindowVisible = false
     }
 
+    private fun applyInterfaceVisibilityMode() {
+        val visible = prefs.isInterfaceVisible
+        isBubbleVisible = visible
+        bubbleView?.visibility = if (visible) View.VISIBLE else View.GONE
+        if (!visible) {
+            answerWindowWasVisibleBeforeInvisible = isAnswerWindowVisible &&
+                answerWindowView?.visibility == View.VISIBLE
+            answerWindowView?.visibility = View.GONE
+            isAnswerWindowVisible = false
+            hideQuickActionMenu()
+            removeRegionOverlay()
+        } else if (answerWindowWasVisibleBeforeInvisible && answerWindowView != null) {
+            answerWindowView?.visibility = View.VISIBLE
+            isAnswerWindowVisible = true
+            answerWindowWasVisibleBeforeInvisible = false
+        }
+        // The foreground service notification and Android's microphone/screen-capture
+        // privacy indicators are intentionally never hidden by Invisible Mode.
+    }
+
     private fun toggleBubbleVisibility() {
+        if (!prefs.isInterfaceVisible) {
+            Toast.makeText(this, "Turn on Visible Mode in Settings to show the assistant.", Toast.LENGTH_SHORT).show()
+            return
+        }
         bubbleView?.let {
             isBubbleVisible = !isBubbleVisible
             it.visibility = if (isBubbleVisible) View.VISIBLE else View.GONE
@@ -638,8 +684,8 @@ class AskScreenOverlayService : Service() {
                 answerWindowView?.visibility = View.INVISIBLE
                 delay(120)
                 val frame = screenCaptureManager.captureScreen()
-                bubbleView?.visibility = if (isBubbleVisible) View.VISIBLE else View.GONE
-                answerWindowView?.visibility = if (isAnswerWindowVisible) View.VISIBLE else View.GONE
+                bubbleView?.visibility = if (prefs.isInterfaceVisible && isBubbleVisible) View.VISIBLE else View.GONE
+                answerWindowView?.visibility = if (prefs.isInterfaceVisible && isAnswerWindowVisible) View.VISIBLE else View.GONE
                 if (frame != null) {
                     val signature = screenSignature(frame)
                     frame.recycle()
@@ -1307,7 +1353,7 @@ Instructions:
         val pReadScreen = PendingIntent.getService(this, 1, readScreenIntent, PendingIntent.FLAG_IMMUTABLE)
 
         val toggleBubbleIntent = Intent(this, AskScreenOverlayService::class.java).apply {
-            action = ACTION_TOGGLE_BUBBLE
+            action = ACTION_TOGGLE_INTERFACE_VISIBILITY
         }
         val pToggle = PendingIntent.getService(this, 2, toggleBubbleIntent, PendingIntent.FLAG_IMMUTABLE)
 
@@ -1328,12 +1374,13 @@ Instructions:
             .setSmallIcon(R.mipmap.ic_launcher)
             .setOngoing(true)
             .setContentIntent(pOpenApp)
+            // Keep the visibility/restore action first so it remains accessible on collapsed notifications.
+            .addAction(0, if (prefs.isInterfaceVisible) "Invisible Mode" else "Show Assistant", pToggle)
             .addAction(0, "Read Screen", pReadScreen)
             .addAction(0, "Auto Start", pAutoStart)
             .addAction(0, "Pause", pAutoPause)
             .addAction(0, "Resume", pAutoResume)
             .addAction(0, "Stop Auto", pAutoStop)
-            .addAction(0, "Show/Hide Bubble", pToggle)
             .addAction(0, "Stop Assistant", pStop)
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .build()

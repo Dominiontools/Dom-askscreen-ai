@@ -26,25 +26,46 @@ async function run() {
     CLOUDFLARE_API_TOKEN: process.env.CLOUDFLARE_API_TOKEN,
     CLOUDFLARE_API_KEY: process.env.CLOUDFLARE_API_KEY,
     CLOUDFLARE_ACCOUNT_ID: process.env.CLOUDFLARE_ACCOUNT_ID,
+    GROQ_API_KEY: process.env.GROQ_API_KEY,
     GEMINI_API_KEY: process.env.GEMINI_API_KEY,
     GEMINI_API_KEY2: process.env.GEMINI_API_KEY2,
-    GEMINI_API_KEY3: process.env.GEMINI_API_KEY3
+    GEMINI_API_KEY3: process.env.GEMINI_API_KEY3,
+    GEMINI_API_KEY_4: process.env.GEMINI_API_KEY_4,
+    GEMINI_API_KEY_5: process.env.GEMINI_API_KEY_5,
+    GEMINI_API_KEY_6: process.env.GEMINI_API_KEY_6
   };
   process.env.CLOUDFLARE_API_TOKEN = 'test-cloudflare-token';
   process.env.CLOUDFLARE_ACCOUNT_ID = 'test-cloudflare-account';
+  process.env.GROQ_API_KEY = 'test-groq-key';
   delete process.env.CLOUDFLARE_API_KEY;
   delete process.env.GEMINI_API_KEY;
   delete process.env.GEMINI_API_KEY2;
   delete process.env.GEMINI_API_KEY3;
+  delete process.env.GEMINI_API_KEY_4;
+  delete process.env.GEMINI_API_KEY_5;
+  delete process.env.GEMINI_API_KEY_6;
+  const responsePolicy = askScreenTests.SYSTEM_INSTRUCTION;
+  assert.match(responsePolicy, /Prioritize correctness over speed/);
+  assert.match(responsePolicy, /source material as the primary authority/);
+  assert.match(responsePolicy, /write naturally and clearly in human-sounding language/);
+  assert.match(responsePolicy, /When transcribing, preserve the speaker’s actual words/);
+  assert.match(responsePolicy, /\[unclear\]/);
+  assert.match(responsePolicy, /Never guess, fabricate facts/);
   const visionPayload = { images: [{ mimeType: 'image/jpeg', data: Buffer.from('frame').toString('base64') }], files: [], audio: null };
   const visionProviders = askScreenTests.getProviders(visionPayload);
-  assert.ok(visionProviders.some(provider => provider.name === 'Cloudflare'));
-  assert.equal(visionProviders.find(provider => provider.name === 'Cloudflare').model, '@cf/qwen/qwen3.8-27b');
+  assert.deepEqual(visionProviders.map(provider => provider.name), ['Groq', 'Cloudflare']);
+  assert.equal(visionProviders.find(provider => provider.name === 'Groq').model, 'qwen/qwen3.8-27b');
+  assert.equal(visionProviders.find(provider => provider.name === 'Cloudflare').model, '@cf/mistralai/mistral-small-3.1-24b-instruct');
+  const textProviders = askScreenTests.getProviders({ images: [], files: [], audio: null });
+  assert.deepEqual(textProviders.map(provider => provider.name), ['Groq', 'Cloudflare']);
   const visionMessages = askScreenTests.openAiMessages({ prompt: 'Describe this frame', history: [], images: visionPayload.images });
   assert.equal(visionMessages[1].content[1].type, 'image_url');
   assert.match(visionMessages[1].content[1].image_url.url, /^data:image\/jpeg;base64,/);
+  process.env.GEMINI_API_KEY = 'test-gemini-key';
   const audioOnlyPayload = { images: [], files: [], audio: { mimeType: 'audio/mpeg', data: Buffer.from('audio').toString('base64') } };
-  assert.equal(askScreenTests.getProviders(audioOnlyPayload).some(provider => provider.name === 'Cloudflare'), false);
+  assert.deepEqual(askScreenTests.getProviders(audioOnlyPayload).map(provider => provider.name), ['Gemini']);
+  const pdfPayload = { images: [], files: [{ mimeType: 'application/pdf', data: Buffer.from('pdf').toString('base64') }], audio: null };
+  assert.deepEqual(askScreenTests.getProviders(pdfPayload).map(provider => provider.name), ['Gemini']);
   for (const [key, value] of Object.entries(oldVisionEnv)) {
     if (value === undefined) delete process.env[key]; else process.env[key] = value;
   }
@@ -61,6 +82,8 @@ async function run() {
   process.env.ADMIN_ACCESS_CODE = '  a-test-only-admin-code-12345  ';
   assert.equal(adminAuthTests.isAdminAccessCodeValid({ headers: { 'x-admin-access-code': 'a-test-only-admin-code-12345' } }), true);
   const testSession = adminAuthTests.createAdminSession({ uid: 'test-uid', email: 'owner@example.com' });
+  const sessionPayload = JSON.parse(Buffer.from(testSession.split('.')[0], 'base64url').toString('utf8'));
+  assert.equal(sessionPayload.exp - sessionPayload.iat, 7 * 24 * 60 * 60, 'administrator sessions must last exactly seven days');
   const verifiedSession = adminAuthTests.verifyAdminSession({ headers: { authorization: 'Bearer ' + testSession } });
   assert.equal(verifiedSession.email, 'owner@example.com');
   assert.throws(() => adminAuthTests.verifyAdminSession({ headers: { authorization: 'Bearer ' + testSession + 'x' } }));
@@ -94,7 +117,7 @@ async function run() {
   console.log('PASS payment approval resolves the submitting Firebase account by UID with safe email fallback');
 
   assert.equal(workServiceTests.PRODUCTS.has('email_management'), false);
-  assert.equal(workServiceTests.PRODUCTS.has('core'), false);
+  assert.equal(workServiceTests.PRODUCTS.has('core'), true);
   assert.ok(workServiceTests.SERVICE_GUIDES.marketing_social.includes('Publishing'));
   const tinyImage = Buffer.from('image').toString('base64');
   const normalizedImage = workServiceTests.normalizeWorkAttachments({ images: [{ mimeType: 'image/png', data: tinyImage }] });
@@ -119,6 +142,17 @@ async function run() {
   const workUnauthenticated = await workServiceHandler({ httpMethod: 'GET', headers: {}, queryStringParameters: { productId: 'crm' } });
   assert.equal(workUnauthenticated.statusCode, 401);
   console.log('PASS Work Centre workspace authentication and method gates');
+  assert.equal(workServiceTests.PRODUCTS.has('core'), true, 'Core AI must be available in the Work Centre catalogue');
+  assert.equal(typeof workServiceTests.SERVICE_GUIDES.core, 'string');
+  const activeCoreDb = { collection: () => ({ doc: () => ({ get: async () => ({
+    exists: true, data: () => ({ subscription: { status: 'active', currentPeriodEnd: new Date(Date.now() + 60_000) } })
+  }) }) }) };
+  await workServiceTests.requireEntitlement(activeCoreDb, 'core-user', 'core');
+  const expiredCoreDb = { collection: () => ({ doc: () => ({ get: async () => ({
+    exists: true, data: () => ({ subscription: { status: 'active', currentPeriodEnd: new Date(Date.now() - 60_000) } })
+  }) }) }) };
+  await assert.rejects(() => workServiceTests.requireEntitlement(expiredCoreDb, 'core-user', 'core'), error => error.statusCode === 402);
+  console.log('PASS Core AI catalogue visibility and main-subscription entitlement enforcement');
 
   const defaultPricing = normalizeCatalog(DEFAULT_PRODUCTS);
   assert.equal(defaultPricing.length, 22, 'The catalogue must include core, specialist products and separate email management');
@@ -192,6 +226,15 @@ async function run() {
     'Free trials fail closed when the launch timestamp is not configured');
   assert.equal(isEligibleForFreeTrial('not-a-date', '2026-11-15T00:00:00.000Z'), false,
     'Invalid account creation timestamps are not eligible');
+  assert.equal(askScreenTests.FEATURE_FIELDS.screen, 'aiQuestionsUsed');
+  assert.equal(askScreenTests.FEATURE_FIELDS.spoken, 'aiQuestionsUsed',
+    'Screen and spoken requests must share the same two-question lifetime allowance');
+  assert.equal(askScreenTests.DEFAULT_FREE_FEATURE_LIMIT, 2,
+    'The AI free trial must always be exactly two questions');
+  assert.equal(askScreenTests.getFeatureUsageCount({ screenAnswersUsed: 1, spokenAnswersUsed: 1 }, 'aiQuestionsUsed'), 2,
+    'Legacy screen and spoken usage must be combined without resetting consumed trial questions');
+  assert.equal(askScreenTests.getFeatureUsageCount({ aiQuestionsUsed: 1, screenAnswersUsed: 1 }, 'aiQuestionsUsed'), 1,
+    'Migrated usage must not be double-counted');
   console.log('PASS Free-trial eligibility is limited to new accounts after configured launch');
   assert.equal(featureForRequest({ queryType: 'SCREEN', feature: 'spoken' }), 'screen',
     'A client cannot relabel a screen request as spoken to change usage accounting');

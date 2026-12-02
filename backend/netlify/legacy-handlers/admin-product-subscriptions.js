@@ -53,8 +53,9 @@ exports.handler = async event => {
     const action = body.action;
     if (!uid || uid.length > 128) return json(400, { error: 'A valid customer user ID is required.' });
     if (!['grant', 'revoke'].includes(action)) return json(400, { error: 'Choose grant or revoke.' });
-    const product = DEFAULT_PRODUCTS.find(item => item.id === productId && item.independent === true);
-    if (!product) return json(400, { error: 'Choose a valid independent product. DOM AI Core is managed separately.' });
+    const isCore = productId === 'core';
+    const product = DEFAULT_PRODUCTS.find(item => item.id === productId && (isCore || item.independent === true));
+    if (!product) return json(400, { error: 'Choose a valid product.' });
 
     let expiryDate = null;
     if (action === 'grant') {
@@ -89,7 +90,7 @@ exports.handler = async event => {
         };
 
     await admin.firestore().collection('askScreenAccounts').doc(uid).set({
-      productSubscriptions: { [productId]: record },
+      ...(isCore ? { subscription: record } : { productSubscriptions: { [productId]: record } }),
       updatedAt: now
     }, { merge: true });
 

@@ -206,11 +206,9 @@ fun AccountScreen(onAdminAccess: () -> Unit = {}, onSupportAccess: () -> Unit = 
                             val periodEnd = subscription.optString("currentPeriodEnd").takeIf { it.isNotBlank() && it != "null" } ?: "Not available"
                             Text("Period ends: $periodEnd", color = Slate400, fontSize = 11.sp)
                         } else if (trial.optBoolean("eligible")) {
-                            val limit = trial.optInt("limit", 2)
-                            Text("Free trial: ${limit} uses per feature", color = Slate300, fontSize = 12.sp)
-                            Text("Screen answers: ${usage.optInt("screen")}/$limit used • ${trial.optInt("screenRemaining")} remaining", color = Slate300, fontSize = 12.sp)
-                            Text("Spoken answers: ${usage.optInt("spoken")}/$limit used • ${trial.optInt("spokenRemaining")} remaining", color = Slate300, fontSize = 12.sp)
-                            Text("Transcription: ${usage.optInt("transcription")}/$limit used • ${trial.optInt("transcriptionRemaining")} remaining", color = Slate300, fontSize = 12.sp)
+                            Text("Free trial: exactly 2 AI questions total", color = Slate300, fontSize = 12.sp)
+                            Text("AI questions: ${usage.optInt("aiQuestions")}/2 used • ${trial.optInt("aiQuestionsRemaining")} remaining", color = Slate300, fontSize = 12.sp)
+                            Text("Transcription: ${usage.optInt("transcription")}/2 used • ${trial.optInt("transcriptionRemaining")} remaining", color = Slate300, fontSize = 12.sp)
                         } else {
                             Text("This account is not eligible for the new-user free trial.", color = Slate300, fontSize = 12.sp)
                             Text("Subscribe to continue using paid features.", color = Slate400, fontSize = 12.sp)

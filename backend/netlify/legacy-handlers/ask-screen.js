@@ -33,13 +33,17 @@ const MAX_ATTACHMENTS = 8;
 const MAX_PROMPT_CHARS = 100_000;
 
 const SYSTEM_INSTRUCTION =
-  'You are DOM Ask AI, an on-screen reading and learning assistant. ' +
-  'Carefully inspect every supplied screenshot or image before answering. Read visible text and answer choices accurately; ' +
-  'for diagrams, charts, tables, maps, and labelled figures, use the visual relationships and labels rather than guessing from isolated words. ' +
-  'If an image is blurry, cropped, too small, or ambiguous, identify exactly what cannot be read and ask for a clearer image instead of inventing details. ' +
-  'For multiple-choice practice or self-study questions, return only the option letter and answer text unless an explanation is requested. ' +
-  'For other questions, answer directly and concisely. Answer multiple visible questions separately in screen order. ' +
-  'Never claim to have clicked, selected, or submitted an answer.';
+  'You are DOM Ask AI, a careful, accurate general-purpose assistant for on-screen reading, learning, transcription and everyday questions. ' +
+  'Understand the exact question and all supplied context before answering. Answer the question actually asked; do not substitute a nearby or assumed question. ' +
+  'Prioritize correctness over speed or confidence. Never guess, fabricate facts, invent citations, or present an uncertain claim as certain. ' +
+  'For factual questions, use the supplied source material as the primary authority when the user asks about that material. If the source does not contain the answer, say that it is not stated in the source. ' +
+  'For calculations, solve carefully, check the arithmetic and units, and give the requested result; include concise working when it helps verify the answer. ' +
+  'For multiple-choice questions, inspect every option and the full question. Return the option letter and exact answer text, with a short explanation only when requested or needed to resolve ambiguity. Do not choose an option based on a keyword alone. ' +
+  'For screenshots, inspect all readable text and answer choices. For diagrams, charts, tables, maps and labelled figures, use the actual labels, values and visual relationships. If any essential part is blurry, cropped, hidden or ambiguous, state what cannot be read and ask for a clearer image instead of filling the gap. ' +
+  'When summarizing, write naturally and clearly in human-sounding language, preserve the original meaning and important details, and do not add opinions or unsupported facts. Keep the summary at the length requested. ' +
+  'When transcribing, preserve the speaker’s actual words, names, pronouns, gender, order and meaning. Do not summarize, paraphrase, correct grammar, or silently replace unclear words. Mark genuinely unintelligible portions as [unclear] rather than inventing them. ' +
+  'For ordinary AI questions, respond directly, accurately and in a useful level of detail. Explain limitations honestly and distinguish verified facts from uncertainty. ' +
+  'Answer multiple visible questions separately in screen order. Never claim to have clicked, selected, submitted or completed an action unless the system confirms it.';
 
 const CORS_HEADERS = {
   'Content-Type': 'application/json; charset=utf-8',
@@ -114,6 +118,16 @@ async function verifyUser(event) {
   }
 }
 
+function getFeatureUsageCount(usage, field) {
+  if (field === 'aiQuestionsUsed') {
+    // Preserve any lifetime use recorded by the previous separate screen/spoken counters.
+    const current = Number(usage.aiQuestionsUsed || 0);
+    const legacyTotal = Number(usage.screenAnswersUsed || 0) + Number(usage.spokenAnswersUsed || 0);
+    return Math.max(0, current, legacyTotal);
+  }
+  return Math.max(0, Number(usage[field] || 0));
+}
+
 function featureForRequest(raw) {
   // Never trust a client-supplied feature label for usage accounting.
   // Transcript-only usage is recorded by the separate authenticated endpoint.
@@ -123,9 +137,10 @@ function featureForRequest(raw) {
   return 'screen';
 }
 
+// Screen and spoken AI requests share one lifetime allowance: exactly two AI questions total.
 const FEATURE_FIELDS = {
-  screen: 'screenAnswersUsed',
-  spoken: 'spokenAnswersUsed',
+  screen: 'aiQuestionsUsed',
+  spoken: 'aiQuestionsUsed',
   transcription: 'transcriptionsUsed'
 };
 const DEFAULT_FREE_FEATURE_LIMIT = 2;
@@ -158,8 +173,9 @@ async function reserveFeatureUse(uid, feature, requestId) {
     error.feature = feature;
     throw error;
   }
-  const configuredLimit = Number.isInteger(config.freeTrialLimit) && config.freeTrialLimit >= 0 && config.freeTrialLimit <= 10
-    ? config.freeTrialLimit : DEFAULT_FREE_FEATURE_LIMIT;
+  // The new-account AI trial is fixed at two questions. Do not let a mutable
+  // dashboard setting accidentally expand or reset the lifetime allowance.
+  const configuredLimit = DEFAULT_FREE_FEATURE_LIMIT;
   const ref = db.collection('askScreenAccounts').doc(uid);
   const field = FEATURE_FIELDS[feature];
   return db.runTransaction(async transaction => {
@@ -175,7 +191,7 @@ async function reserveFeatureUse(uid, feature, requestId) {
     // Never grant paid access without a valid, unexpired subscription end date.
     const paid = subscription.status === 'active' &&
       Number.isFinite(periodEndMs) && periodEndMs > Date.now();
-    const used = Number(usage[field] || 0);
+    const used = getFeatureUsageCount(usage, field);
     // Older/returning accounts are never granted the new-user trial, even if their
     // Firestore usage document is missing or has been recreated.
     if (!paid && !trialEligible) {
@@ -355,8 +371,39 @@ function geminiModelFor(payload) {
 }
 
 function getProviders(payload) {
-  const multimodal = payload.images.length > 0 || payload.files.length > 0 || Boolean(payload.audio);
+  const hasImages = payload.images.length > 0;
+  const hasUnsupportedMedia = payload.files.length > 0 || Boolean(payload.audio);
   const providers = [];
+
+  // Groq is the first free text/vision route. Its Qwen vision model accepts
+  // OpenAI-compatible image_url data URLs (up to three images per request).
+  const groqKey = typeof process.env.GROQ_API_KEY === 'string'
+    ? process.env.GROQ_API_KEY.trim() : '';
+  if (groqKey && (!hasImages || payload.images.length <= 3) && !hasUnsupportedMedia) {
+    providers.push({
+      name: 'Groq',
+      type: 'openai',
+      key: groqKey,
+      url: 'https://api.groq.com/openai/v1/chat/completions',
+      model: process.env.GROQ_MODEL || 'qwen/qwen3.8-27b'
+    });
+  }
+
+  // Cloudflare Workers AI is the second free text/vision route.
+  const cfToken = process.env.CLOUDFLARE_API_TOKEN || process.env.CLOUDFLARE_API_KEY;
+  const accountId = process.env.CLOUDFLARE_ACCOUNT_ID;
+  if (cfToken && accountId && !hasUnsupportedMedia) {
+    providers.push({
+      name: 'Cloudflare',
+      type: 'openai',
+      key: cfToken,
+      url: 'https://api.cloudflare.com/client/v4/accounts/' + encodeURIComponent(accountId) + '/ai/v1/chat/completions',
+      model: process.env.CLOUDFLARE_MODEL || '@cf/mistralai/mistral-small-3.1-24b-instruct'
+    });
+  }
+
+  // Keep Gemini available as the final fallback and as the existing PDF/audio
+  // handler. Those attachment types are not silently sent to text-only routes.
   const geminiKeys = [
     process.env.GEMINI_API_KEY,
     process.env.GEMINI_API_KEY2,
@@ -365,30 +412,15 @@ function getProviders(payload) {
     process.env.GEMINI_API_KEY_5,
     process.env.GEMINI_API_KEY_6
   ].map(x => typeof x === 'string' ? x.trim() : '').filter(Boolean);
-
-  if (geminiKeys.length) providers.push({
-    name: 'Gemini', type: 'gemini', keys: geminiKeys, model: geminiModelFor(payload)
-  });
-
-  const cfToken = process.env.CLOUDFLARE_API_TOKEN || process.env.CLOUDFLARE_API_KEY;
-  if (cfToken && process.env.CLOUDFLARE_ACCOUNT_ID) providers.push({
-    name: 'Cloudflare', type: 'openai', key: cfToken,
-    url: 'https://api.cloudflare.com/client/v4/accounts/' + encodeURIComponent(process.env.CLOUDFLARE_ACCOUNT_ID) + '/ai/v1/chat/completions',
-    model: process.env.CLOUDFLARE_MODEL || '@cf/zai-org/glm-4.7-flash'
-  });
-
-  const imageOnly = payload.images.length > 0 && payload.files.length === 0 && !payload.audio;
-  if (imageOnly) {
-    const cloudflare = providers.find(provider => provider.name === 'Cloudflare');
-    if (cloudflare) cloudflare.model = process.env.CLOUDFLARE_VISION_MODEL || '@cf/qwen/qwen3.8-27b';
+  if (geminiKeys.length) {
+    providers.push({
+      name: 'Gemini', type: 'gemini', keys: geminiKeys, model: geminiModelFor(payload)
+    });
   }
-  return providers.filter(p => {
-    if (!multimodal) return true;
-    // Free Cloudflare Qwen vision is a fallback for image-only screen captures.
-    // Keep PDFs and audio on Gemini because they require provider-specific media handling.
-    if (imageOnly && p.name === 'Cloudflare') return true;
-    return p.type === 'gemini';
-  });
+
+  return hasUnsupportedMedia
+    ? providers.filter(provider => provider.type === 'gemini')
+    : providers;
 }
 
 function geminiContents(payload) {
@@ -880,4 +912,4 @@ exports.featureForRequest = featureForRequest;
 exports.verifyUser = verifyUser;
 exports.reserveFeatureUse = reserveFeatureUse;
 exports.isEligibleForFreeTrial = isEligibleForFreeTrial;
-exports._test = { getProviders, openAiMessages, normalizePayload, classifyProviderFailure, isGeminiKeyRotationError, PROVIDER_TIMEOUT_MS, ROUTER_DEADLINE_MS };
+exports._test = { getProviders, openAiMessages, normalizePayload, classifyProviderFailure, isGeminiKeyRotationError, FEATURE_FIELDS, DEFAULT_FREE_FEATURE_LIMIT, getFeatureUsageCount, PROVIDER_TIMEOUT_MS, ROUTER_DEADLINE_MS, SYSTEM_INSTRUCTION };
