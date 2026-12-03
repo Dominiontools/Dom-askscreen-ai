@@ -53,6 +53,10 @@ fun SettingsScreen() {
     var isAutoSubmit by remember { mutableStateOf(prefs.isAutoSubmitEnabled) }
     var monitorInterval by remember { mutableFloatStateOf(prefs.autoMonitorIntervalMs.toFloat() / 1000f) }
     var audioLanguageTag by remember { mutableStateOf(prefs.audioLanguageTag) }
+    var cvBackgroundContext by remember { mutableStateOf(prefs.cvBackgroundContext) }
+    var specificTaskEnabled by remember { mutableStateOf(prefs.isSpecificTaskEnabled) }
+    var specificTaskTitle by remember { mutableStateOf(prefs.specificTaskTitle) }
+    var specificTaskDescription by remember { mutableStateOf(prefs.specificTaskDescription) }
 
     var isTestingConnection by remember { mutableStateOf(false) }
 
@@ -73,6 +77,111 @@ fun SettingsScreen() {
         )
 
         Spacer(modifier = Modifier.height(12.dp))
+
+        // Professional background and task instructions are intentionally independent.
+        SettingsCard(title = "CV / Professional Background", icon = Icons.Default.Badge) {
+            Text(
+                "Add your CV or professional profile text here. AskScreen can use it as background when a question is relevant to your experience, skills or work history. It does not turn on Specific Task Mode.",
+                fontSize = 11.sp, color = Slate400, lineHeight = 16.sp
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            OutlinedTextField(
+                value = cvBackgroundContext,
+                onValueChange = {
+                    cvBackgroundContext = it.take(18000)
+                    prefs.cvBackgroundContext = cvBackgroundContext
+                },
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text("CV / professional background") },
+                placeholder = { Text("Paste your CV text, experience, skills and qualifications…") },
+                minLines = 4,
+                maxLines = 8,
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedBorderColor = ElectricCyan,
+                    unfocusedBorderColor = Slate700,
+                    focusedTextColor = Color.White,
+                    unfocusedTextColor = Color.White
+                )
+            )
+            Text("${cvBackgroundContext.length}/18000 characters · saved locally on this device",
+                fontSize = 10.sp, color = Slate400)
+            TextButton(
+                onClick = {
+                    cvBackgroundContext = ""
+                    prefs.cvBackgroundContext = ""
+                },
+                enabled = cvBackgroundContext.isNotBlank()
+            ) { Text("Clear CV background", color = Slate400) }
+        }
+
+        Spacer(modifier = Modifier.height(16.dp))
+
+        SettingsCard(title = "Normal AI / Specific Task", icon = Icons.Default.Tune) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(if (specificTaskEnabled) "Specific Task Mode is ON" else "Normal AI Mode is ON",
+                        fontSize = 13.sp, color = Color.White, fontWeight = FontWeight.SemiBold)
+                    Text(
+                        if (specificTaskEnabled) "The task instructions below are applied to AI requests."
+                        else "General AI answers. Your CV remains available separately when relevant.",
+                        fontSize = 11.sp, color = Slate400
+                    )
+                }
+                Switch(
+                    checked = specificTaskEnabled,
+                    onCheckedChange = {
+                        specificTaskEnabled = it
+                        prefs.isSpecificTaskEnabled = it
+                    },
+                    colors = SwitchDefaults.colors(checkedTrackColor = ElectricCyan)
+                )
+            }
+            OutlinedTextField(
+                value = specificTaskTitle,
+                onValueChange = {
+                    specificTaskTitle = it.take(120)
+                    prefs.specificTaskTitle = specificTaskTitle
+                },
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text("Task or subject title") },
+                placeholder = { Text("e.g. Data annotation, evaluation, transcription") },
+                singleLine = true,
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedBorderColor = ElectricCyan,
+                    unfocusedBorderColor = Slate700,
+                    focusedTextColor = Color.White,
+                    unfocusedTextColor = Color.White
+                )
+            )
+            OutlinedTextField(
+                value = specificTaskDescription,
+                onValueChange = {
+                    specificTaskDescription = it.take(6000)
+                    prefs.specificTaskDescription = specificTaskDescription
+                },
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text("Task brief / instructions") },
+                placeholder = { Text("Paste project rules, annotation guidelines, evaluation criteria or task-specific context…") },
+                minLines = 3,
+                maxLines = 7,
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedBorderColor = ElectricCyan,
+                    unfocusedBorderColor = Slate700,
+                    focusedTextColor = Color.White,
+                    unfocusedTextColor = Color.White
+                )
+            )
+            Text(
+                "The task brief is only applied when Specific Task Mode is switched on. Turn it off to return to Normal AI.",
+                fontSize = 10.sp, color = Slate400, lineHeight = 15.sp
+            )
+        }
+
+        Spacer(modifier = Modifier.height(16.dp))
 
         // 1. BUBBLE CUSTOMIZATION
         SettingsCard(title = "Floating AI Bubble Customization", icon = Icons.Default.Circle) {
