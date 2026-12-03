@@ -1192,6 +1192,8 @@ class AskScreenOverlayService : Service() {
         val pAutoResume = PendingIntent.getService(this, 6, autoResumeIntent, PendingIntent.FLAG_IMMUTABLE)
         val autoStopIntent = Intent(this, AskScreenOverlayService::class.java).apply { action = ACTION_AUTO_STOP }
         val pAutoStop = PendingIntent.getService(this, 7, autoStopIntent, PendingIntent.FLAG_IMMUTABLE)
+        val meetingStopIntent = Intent(this, AskScreenOverlayService::class.java).apply { action = ACTION_MEETING_CAPTURE_STOP }
+        val pMeetingStop = PendingIntent.getService(this, 8, meetingStopIntent, PendingIntent.FLAG_IMMUTABLE)
 
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setContentTitle("AskScreen AI Active")
@@ -1204,6 +1206,7 @@ class AskScreenOverlayService : Service() {
             .addAction(0, "Pause", pAutoPause)
             .addAction(0, "Resume", pAutoResume)
             .addAction(0, "Stop Auto", pAutoStop)
+            .addAction(0, "Stop Meeting Audio", pMeetingStop)
             .addAction(0, "Show/Hide Bubble", pToggle)
             .addAction(0, "Stop Assistant", pStop)
             .setPriority(NotificationCompat.PRIORITY_LOW)
