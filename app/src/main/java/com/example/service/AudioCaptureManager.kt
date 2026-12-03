@@ -3,6 +3,7 @@ package com.example.service
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.speech.RecognitionListener
@@ -35,6 +36,8 @@ class AudioCaptureManager(private val context: Context) {
         get() = continuousMode
     private var restartRunnable: Runnable? = null
     @Volatile private var recognitionLanguageTag: String? = null
+    @Volatile private var requireOnDeviceRecognition = false
+    private var activeRecognizerIsOnDevice: Boolean? = null
 
     private fun scheduleRecognitionRestart(delayMs: Long = 650L) {
         if (!continuousMode) return
@@ -48,19 +51,21 @@ class AudioCaptureManager(private val context: Context) {
 
     private fun startRecognitionRequest() {
         if (!continuousMode && onSpeechResultCallback == null) return
-        if (!SpeechRecognizer.isRecognitionAvailable(context)) {
-            _isListening.value = false
-            val message = "Speech recognition is not available on this device."
-            _liveCaptions.value = message
-            _isListening.value = false
-            continuousMode = false
-            onSpeechResultCallback = null
-            onFatalRecognitionError?.invoke(message)
-            onFatalRecognitionError = null
+        if (requireOnDeviceRecognition) {
+            val onDeviceAvailable = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+                SpeechRecognizer.isOnDeviceRecognitionAvailable(context)
+            if (!onDeviceAvailable) {
+                failRecognition("On-device speech recognition is not available for this device or language. Meeting Copilot will not switch to online recognition.")
+                return
+            }
+        } else if (!SpeechRecognizer.isRecognitionAvailable(context)) {
+            failRecognition("Speech recognition is not available on this device.")
             return
         }
         try {
-            if (speechRecognizer == null) initSpeechRecognizer()
+            if (speechRecognizer == null || activeRecognizerIsOnDevice != requireOnDeviceRecognition) {
+                initSpeechRecognizer(requireOnDeviceRecognition)
+            }
             val recognizer = speechRecognizer
                 ?: throw IllegalStateException("Speech recognition could not be initialized.")
             val languageTag = recognitionLanguageTag ?: Locale.getDefault().toLanguageTag()
@@ -89,10 +94,28 @@ class AudioCaptureManager(private val context: Context) {
         }
     }
 
-    private fun initSpeechRecognizer() {
+    private fun failRecognition(message: String) {
+        _isListening.value = false
+        _liveCaptions.value = message
+        continuousMode = false
+        onSpeechResultCallback = null
+        restartRunnable?.let(mainHandler::removeCallbacks)
+        restartRunnable = null
+        onFatalRecognitionError?.invoke(message)
+        onFatalRecognitionError = null
+    }
+
+    private fun initSpeechRecognizer(onDeviceOnly: Boolean = false) {
         try {
             speechRecognizer?.destroy()
-            speechRecognizer = SpeechRecognizer.createSpeechRecognizer(context).apply {
+            speechRecognizer = if (onDeviceOnly) {
+                if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
+                    throw IllegalStateException("On-device speech recognition requires Android 12 or later.")
+                }
+                SpeechRecognizer.createOnDeviceSpeechRecognizer(context)
+            } else {
+                SpeechRecognizer.createSpeechRecognizer(context)
+            }.apply {
                 setRecognitionListener(object : RecognitionListener {
                     override fun onReadyForSpeech(params: Bundle?) {
                         _isListening.value = true
@@ -159,8 +182,14 @@ class AudioCaptureManager(private val context: Context) {
                     override fun onEvent(eventType: Int, params: Bundle?) {}
                 })
             }
+            activeRecognizerIsOnDevice = onDeviceOnly
         } catch (e: Exception) {
             Log.e("AudioCaptureManager", "Failed to create SpeechRecognizer", e)
+            speechRecognizer = null
+            activeRecognizerIsOnDevice = null
+            if (onDeviceOnly) {
+                failRecognition("Could not start the on-device speech recognizer. Online recognition was not used.")
+            }
         }
     }
 
@@ -181,9 +210,11 @@ class AudioCaptureManager(private val context: Context) {
     fun startContinuousListening(
         languageTag: String? = null,
         onFatalError: ((String) -> Unit)? = null,
-        onResult: (String) -> Unit
+        onResult: (String) -> Unit,
+        requireOnDevice: Boolean = false
     ) {
         recognitionLanguageTag = languageTag?.takeIf { it.isNotBlank() }
+        requireOnDeviceRecognition = requireOnDevice
         continuousMode = true
         onSpeechResultCallback = onResult
         if (onFatalError != null) onFatalRecognitionError = onFatalError
@@ -192,6 +223,11 @@ class AudioCaptureManager(private val context: Context) {
         mainHandler.post {
             restartRunnable?.let(mainHandler::removeCallbacks)
             try { speechRecognizer?.cancel() } catch (_: Exception) { }
+            if (activeRecognizerIsOnDevice != requireOnDeviceRecognition) {
+                try { speechRecognizer?.destroy() } catch (_: Exception) { }
+                speechRecognizer = null
+                activeRecognizerIsOnDevice = null
+            }
             startRecognitionRequest()
         }
     }
