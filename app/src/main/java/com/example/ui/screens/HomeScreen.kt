@@ -446,7 +446,7 @@ fun HomeScreen(
             }
         )
         Text(
-            text = "Capture starts only after Android's permission prompt. Some apps block playback capture; cellular and many VoIP calls may not be available. This build captures audio transiently but does not yet transcribe it.",
+            text = "Android will ask before capture. Microphone speech is transcribed using your device's speech-recognition provider; eligible app playback is captured separately but is not yet transcribed. Some apps block playback capture, and calls may not be available.",
             fontSize = 11.sp,
             color = Slate400,
             lineHeight = 16.sp
