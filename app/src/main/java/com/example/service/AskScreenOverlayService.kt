@@ -503,6 +503,12 @@ class AskScreenOverlayService : Service() {
                     },
                     onExplainAnswer = { answerText ->
                         explainAnswer(answerText)
+                    },
+                    onTransformAnswer = { answerText, style ->
+                        transformAnswer(answerText, style)
+                    },
+                    onAnswerTranscript = { transcriptText ->
+                        answerTranscribedQuestion(transcriptText)
                     }
                 )
             }
@@ -1057,6 +1063,61 @@ class AskScreenOverlayService : Service() {
     }
 
     private var lastScreenshot: Bitmap? = null
+
+    /** Generate a rewritten version of an existing answer without changing the original. */
+    private fun transformAnswer(answerText: String, style: String) {
+        val styleInstruction = when (style) {
+            "human" -> "Rewrite the answer in natural, human-sounding language. Keep the meaning and facts unchanged."
+            "professional" -> "Rewrite the answer in a clear, polished and professional tone. Keep the meaning and facts unchanged."
+            "summary" -> "Summarize the answer into its essential points. Preserve the important facts and conclusions."
+            else -> return
+        }
+        serviceScope.launch {
+            bubbleState.value = BubbleState.PROCESSING_AI
+            val requestLabel = when (style) {
+                "human" -> "Make the previous answer Human/Natural"
+                "professional" -> "Make the previous answer Professional"
+                else -> "Summarize the previous answer"
+            }
+            sessionMessages.value = sessionMessages.value + ChatMessage(
+                role = "user",
+                text = requestLabel,
+                queryType = QueryType.TEXT
+            )
+            val prompt = "$styleInstruction\n\nAnswer to transform:\n$answerText"
+            val result = repository.askScreenAi(
+                prompt = prompt,
+                queryType = QueryType.TEXT,
+                chatHistory = sessionMessages.value
+            )
+            result.onSuccess { transformed ->
+                bubbleState.value = BubbleState.IDLE
+                sessionMessages.value = sessionMessages.value + ChatMessage(
+                    role = "model",
+                    text = transformed.trim(),
+                    queryType = QueryType.TEXT
+                )
+                if (prefs.isTtsEnabled) ttsManager.speak(transformed, prefs.ttsSpeed)
+            }.onFailure { err ->
+                appendRequestFailure(err, QueryType.TEXT, "I could not transform that answer.")
+            }
+        }
+    }
+
+    /** Answer a question captured in transcript-only mode when the user explicitly taps Answer. */
+    private fun answerTranscribedQuestion(transcriptText: String) {
+        val transcript = transcriptText
+            .removePrefix("📝 Transcript:")
+            .trim()
+        if (transcript.isBlank()) {
+            Toast.makeText(this, "There is no transcript to answer yet.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        sendFollowUpQuestion(
+            "Answer the question or questions in this transcript accurately and directly. If it contains discussion rather than a question, explain its key point briefly.\n\nTranscript:\n$transcript",
+            QueryType.TEXT
+        )
+    }
 
     /** Called by the Explain button under an answer. Short, simple and human-sounding. */
     private fun explainAnswer(answerText: String) {
