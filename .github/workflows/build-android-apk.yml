@@ -3,7 +3,7 @@ name: Build AskScreen AI APK
 on:
   workflow_dispatch:
   push:
-    branches: [main, master, upgrade/continuous-assistant-and-reliability, feature/meeting-copilot-foundation]
+    branches: [main, master, upgrade/continuous-assistant-and-reliability, feature/meeting-copilot-foundation, integration/meeting-copilot-preserve-features]
 
 permissions:
   contents: read
