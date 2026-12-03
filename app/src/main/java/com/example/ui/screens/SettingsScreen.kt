@@ -61,6 +61,8 @@ fun SettingsScreen() {
     var specificTaskEnabled by remember { mutableStateOf(prefs.isSpecificTaskEnabled) }
     var specificTaskTitle by remember { mutableStateOf(prefs.specificTaskTitle) }
     var specificTaskDescription by remember { mutableStateOf(prefs.specificTaskDescription) }
+    var isClassroomPrivacyMode by remember { mutableStateOf(prefs.isClassroomPrivacyMode) }
+    var isInvisiblePresentationMode by remember { mutableStateOf(prefs.isInvisiblePresentationMode) }
 
     val cvPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         if (uri != null) {
@@ -100,6 +102,62 @@ fun SettingsScreen() {
         Spacer(modifier = Modifier.height(12.dp))
 
         // Professional background and task instructions are intentionally independent.
+        SettingsCard(title = "Classroom Privacy Mode", icon = Icons.Default.Security) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("Hide AskScreen during supported screen sharing", fontSize = 13.sp, color = Color.White, fontWeight = FontWeight.SemiBold)
+                    Text("Turn this on before sharing your phone. Protected AskScreen windows may appear black or blocked to viewers.", fontSize = 11.sp, color = Slate400, lineHeight = 16.sp)
+                }
+                Switch(
+                    checked = isClassroomPrivacyMode,
+                    onCheckedChange = { enabled ->
+                        isClassroomPrivacyMode = enabled
+                        prefs.isClassroomPrivacyMode = enabled
+                        (context as? com.example.MainActivity)?.refreshWindowProtection()
+                        com.example.service.AskScreenOverlayService.refreshWindowProtection()
+                        Toast.makeText(context, if (enabled) "Classroom Privacy Mode is on." else "Classroom Privacy Mode is off.", Toast.LENGTH_SHORT).show()
+                    },
+                    colors = SwitchDefaults.colors(checkedTrackColor = ElectricCyan)
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(12.dp))
+
+        SettingsCard(title = "Invisible Presentation Mode", icon = Icons.Default.PresentToAll) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("Keep AskScreen windows private while presenting other apps", fontSize = 13.sp, color = Color.White, fontWeight = FontWeight.SemiBold)
+                    Text("AskScreen stays usable on your phone; supported Android screen-sharing systems can exclude its windows from the audience view.", fontSize = 11.sp, color = Slate400, lineHeight = 16.sp)
+                }
+                Switch(
+                    checked = isInvisiblePresentationMode,
+                    onCheckedChange = { enabled ->
+                        isInvisiblePresentationMode = enabled
+                        prefs.isInvisiblePresentationMode = enabled
+                        (context as? com.example.MainActivity)?.refreshWindowProtection()
+                        com.example.service.AskScreenOverlayService.refreshWindowProtection()
+                        Toast.makeText(context, if (enabled) "Invisible Presentation Mode is on." else "Invisible Presentation Mode is off.", Toast.LENGTH_SHORT).show()
+                    },
+                    colors = SwitchDefaults.colors(checkedTrackColor = ElectricCyan)
+                )
+            }
+            Text(
+                "Requires Android support. On older versions, secure-window protection may also block screenshots. This does not hide other apps or notifications.",
+                fontSize = 10.sp, color = Slate400, lineHeight = 15.sp
+            )
+        }
+
+        Spacer(modifier = Modifier.height(16.dp))
+
         SettingsCard(title = "CV / Professional Background", icon = Icons.Default.Badge) {
             Text(
                 "Add your CV or professional profile text here. AskScreen can use it as background when a question is relevant to your experience, skills or work history. It does not turn on Specific Task Mode.",
