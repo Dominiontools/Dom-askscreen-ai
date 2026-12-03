@@ -63,7 +63,9 @@ fun FloatingAnswerWindow(
     onActionClick: (String) -> Unit,
     onSpeakToggle: () -> Unit,
     onPickFile: () -> Unit,
-    onExplainAnswer: (String) -> Unit = {}
+    onExplainAnswer: (String) -> Unit = {},
+    onTransformAnswer: (String, String) -> Unit = { _, _ -> },
+    onAnswerTranscript: (String) -> Unit = {}
 ) {
     var inputText by remember { mutableStateOf("") }
     var textScale by remember { mutableFloatStateOf(1.0f) }
@@ -356,7 +358,11 @@ fun FloatingAnswerWindow(
                         val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                         clipboard.setPrimaryClip(ClipData.newPlainText("AskScreen Answer", msg.text))
                         Toast.makeText(context, "Copied to clipboard", Toast.LENGTH_SHORT).show()
-                    }, onExplain = { onExplainAnswer(msg.text) })
+                    },
+                        onExplain = { onExplainAnswer(msg.text) },
+                        onTransform = { style -> onTransformAnswer(msg.text, style) },
+                        onAnswerTranscript = { onAnswerTranscript(msg.text) }
+                    )
                 }
             }
 
@@ -463,7 +469,14 @@ fun FloatingAnswerWindow(
 }
 
 @Composable
-fun MessageBubble(msg: ChatMessage, textScale: Float, onCopy: () -> Unit, onExplain: () -> Unit = {}) {
+fun MessageBubble(
+    msg: ChatMessage,
+    textScale: Float,
+    onCopy: () -> Unit,
+    onExplain: () -> Unit = {},
+    onTransform: (String) -> Unit = {},
+    onAnswerTranscript: () -> Unit = {}
+) {
     val isUser = msg.role == "user"
     Column(
         modifier = Modifier.fillMaxWidth(),
@@ -539,6 +552,38 @@ fun MessageBubble(msg: ChatMessage, textScale: Float, onCopy: () -> Unit, onExpl
 
                 if (!isUser) {
                     Spacer(modifier = Modifier.height(4.dp))
+                    if (msg.queryType == QueryType.TRANSCRIPTION) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.End
+                        ) {
+                            Text(
+                                text = "Answer",
+                                fontSize = 10.sp,
+                                color = Color(0xFFA78BFA),
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(4.dp))
+                                    .clickable { onAnswerTranscript() }
+                                    .padding(4.dp)
+                            )
+                        }
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.Start
+                    ) {
+                        listOf("Human/Natural" to "human", "Professional" to "professional", "Summary" to "summary").forEach { (label, style) ->
+                            Text(
+                                text = label,
+                                fontSize = 9.sp,
+                                color = Color(0xFF34D399),
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(4.dp))
+                                    .clickable { onTransform(style) }
+                                    .padding(horizontal = 3.dp, vertical = 4.dp)
+                            )
+                        }
+                    }
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.End
