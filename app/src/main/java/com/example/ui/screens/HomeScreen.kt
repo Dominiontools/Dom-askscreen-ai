@@ -424,6 +424,11 @@ fun HomeScreen(
             icon = Icons.Default.Headphones,
             tint = VibrantPurple,
             onClick = {
+                if (!hasRecordAudioPermission) {
+                    Toast.makeText(context, "Allow microphone access for live meeting transcription, then tap Start again.", Toast.LENGTH_LONG).show()
+                    audioPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                    return@QuickActionTile
+                }
                 if (!hasOverlayPermission) {
                     Toast.makeText(context, "Grant 'Display over other apps' first", Toast.LENGTH_SHORT).show()
                     return@QuickActionTile
