@@ -17,6 +17,7 @@ class ScreenCaptureActivity : Activity() {
         const val ACTION_START_BOTH = "action_start_both"
         const val ACTION_SELECT_REGION = "action_select_region"
         const val ACTION_AUTO_MONITOR = "action_auto_monitor"
+        const val ACTION_MEETING_COPILOT = "action_meeting_copilot"
 
         fun createIntent(context: Context, action: String = ACTION_START_SCREEN): Intent {
             return Intent(context, ScreenCaptureActivity::class.java).apply {
