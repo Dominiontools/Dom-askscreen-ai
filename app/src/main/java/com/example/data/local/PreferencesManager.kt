@@ -35,6 +35,8 @@ class PreferencesManager(context: Context) {
         private const val KEY_SPECIFIC_TASK_ENABLED = "specific_task_enabled"
         private const val KEY_SPECIFIC_TASK_TITLE = "specific_task_title"
         private const val KEY_SPECIFIC_TASK_DESCRIPTION = "specific_task_description"
+        private const val KEY_CLASSROOM_PRIVACY_MODE = "classroom_privacy_mode"
+        private const val KEY_INVISIBLE_PRESENTATION_MODE = "invisible_presentation_mode"
     }
 
     private val _assistantEnabledFlow = MutableStateFlow(isAssistantEnabled)
@@ -145,6 +147,16 @@ class PreferencesManager(context: Context) {
     var specificTaskDescription: String
         get() = prefs.getString(KEY_SPECIFIC_TASK_DESCRIPTION, "").orEmpty()
         set(value) = prefs.edit().putString(KEY_SPECIFIC_TASK_DESCRIPTION, value.take(6000)).apply()
+
+    /** Hide AskScreen windows from supported screen-sharing captures; off by default. */
+    var isClassroomPrivacyMode: Boolean
+        get() = prefs.getBoolean(KEY_CLASSROOM_PRIVACY_MODE, false)
+        set(value) = prefs.edit().putBoolean(KEY_CLASSROOM_PRIVACY_MODE, value).apply()
+
+    /** Mark AskScreen overlay windows as sensitive during supported presentations; off by default. */
+    var isInvisiblePresentationMode: Boolean
+        get() = prefs.getBoolean(KEY_INVISIBLE_PRESENTATION_MODE, false)
+        set(value) = prefs.edit().putBoolean(KEY_INVISIBLE_PRESENTATION_MODE, value).apply()
 
     var autoMonitorIntervalMs: Long
         get() = prefs.getLong(KEY_AUTO_MONITOR_INTERVAL, 2200L).coerceIn(1500L, 10000L)
