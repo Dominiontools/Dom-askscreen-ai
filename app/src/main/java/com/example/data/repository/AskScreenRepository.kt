@@ -93,6 +93,7 @@ class AskScreenRepository(private val context: Context) {
         try {
             val selectedModel = prefs.geminiModel.ifEmpty { "gemini-3.8-flash" }
             val backendUrl = prefs.backendUrl.trim()
+            val contextualPrompt = buildContextualPrompt(prompt)
 
             val answerText: String
             val modelUsed: String
@@ -101,7 +102,7 @@ class AskScreenRepository(private val context: Context) {
                 // Route through custom serverless backend if user entered one
                 answerText = callCustomBackend(
                     backendUrl = backendUrl,
-                    prompt = prompt,
+                    prompt = contextualPrompt,
                     model = selectedModel,
                     images = images,
                     audioBase64 = audioBase64,
@@ -115,7 +116,7 @@ class AskScreenRepository(private val context: Context) {
                 answerText = try {
                     callFirebaseAiLogic(
                         modelName = selectedModel,
-                        prompt = prompt,
+                        prompt = contextualPrompt,
                         images = images,
                         audioBase64 = audioBase64,
                         files = files,
@@ -161,6 +162,29 @@ class AskScreenRepository(private val context: Context) {
         } catch (e: Exception) {
             Log.e(TAG, "Error asking AI", e)
             Result.failure(e)
+        }
+    }
+
+    /**
+     * Keep the user's CV background separate from the opt-in Specific Task brief.
+     * The model is instructed to use the CV only when it is relevant to the current request.
+     */
+    private fun buildContextualPrompt(prompt: String): String = buildString {
+        append(prompt)
+        val cv = prefs.cvBackgroundContext.trim()
+        if (cv.isNotEmpty()) {
+            append("\n\n[PROFESSIONAL BACKGROUND — use only when relevant to this request]")
+            append("\n")
+            append(cv)
+        }
+        if (prefs.isSpecificTaskEnabled) {
+            val title = prefs.specificTaskTitle.trim()
+            val description = prefs.specificTaskDescription.trim()
+            if (title.isNotEmpty() || description.isNotEmpty()) {
+                append("\n\n[ACTIVE SPECIFIC TASK — apply these instructions to this request]")
+                if (title.isNotEmpty()) append("\nTask: ").append(title)
+                if (description.isNotEmpty()) append("\nGuidelines: ").append(description)
+            }
         }
     }
 
