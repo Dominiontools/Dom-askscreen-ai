@@ -37,6 +37,7 @@ class PreferencesManager(context: Context) {
         private const val KEY_SPECIFIC_TASK_DESCRIPTION = "specific_task_description"
         private const val KEY_CLASSROOM_PRIVACY_MODE = "classroom_privacy_mode"
         private const val KEY_INVISIBLE_PRESENTATION_MODE = "invisible_presentation_mode"
+        private const val KEY_OFFLINE_TRANSCRIPTION = "offline_transcription"
     }
 
     private val _assistantEnabledFlow = MutableStateFlow(isAssistantEnabled)
@@ -157,6 +158,11 @@ class PreferencesManager(context: Context) {
     var isInvisiblePresentationMode: Boolean
         get() = prefs.getBoolean(KEY_INVISIBLE_PRESENTATION_MODE, false)
         set(value) = prefs.edit().putBoolean(KEY_INVISIBLE_PRESENTATION_MODE, value).apply()
+
+    /** Require on-device speech recognition for the dedicated Transcriber workflow. */
+    var isOfflineTranscriptionEnabled: Boolean
+        get() = prefs.getBoolean(KEY_OFFLINE_TRANSCRIPTION, false)
+        set(value) = prefs.edit().putBoolean(KEY_OFFLINE_TRANSCRIPTION, value).apply()
 
     var autoMonitorIntervalMs: Long
         get() = prefs.getLong(KEY_AUTO_MONITOR_INTERVAL, 2200L).coerceIn(1500L, 10000L)
