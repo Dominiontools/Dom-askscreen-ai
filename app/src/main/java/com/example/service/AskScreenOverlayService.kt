@@ -844,27 +844,35 @@ class AskScreenOverlayService : Service() {
      * SpeechRecognizer uses the device language by default; availability of Yoruba
      * and other languages depends on the installed Android recognition provider.
      */
-    fun startTranscribeAudioAction() {
+    fun startTranscribeAudioAction(requireOnDevice: Boolean = false) {
         serviceScope.launch {
             bubbleState.value = BubbleState.LISTENING_AUDIO
             showAnswerWindow()
-            liveCaptions.value = "Transcribing speech only — no AI answers..."
-            audioCaptureManager.startContinuousListening(prefs.audioLanguageTag) { transcript ->
-                serviceScope.launch {
-                    if (transcript.isBlank() || !shouldProcessAudioTranscript(transcript)) return@launch
-                    sessionMessages.value = sessionMessages.value + ChatMessage(
-                        role = "user",
-                        text = "📝 Transcript: $transcript",
-                        queryType = QueryType.AUDIO
-                    )
-                    liveCaptions.value = "Transcript added. Listening for more speech..."
-                    bubbleState.value = if (audioCaptureManager.isContinuousListening) {
-                        BubbleState.LISTENING_AUDIO
-                    } else {
-                        BubbleState.IDLE
-                    }
-                }
+            liveCaptions.value = if (requireOnDevice) {
+                "Starting on-device transcription — no online fallback..."
+            } else {
+                "Transcribing speech only — no AI answers..."
             }
+            audioCaptureManager.startContinuousListening(
+                languageTag = prefs.audioLanguageTag,
+                onResult = { transcript ->
+                    serviceScope.launch {
+                        if (transcript.isBlank() || !shouldProcessAudioTranscript(transcript)) return@launch
+                        sessionMessages.value = sessionMessages.value + ChatMessage(
+                            role = "user",
+                            text = "📝 Transcript: $transcript",
+                            queryType = QueryType.AUDIO
+                        )
+                        liveCaptions.value = "Transcript added. Listening for more speech..."
+                        bubbleState.value = if (audioCaptureManager.isContinuousListening) {
+                            BubbleState.LISTENING_AUDIO
+                        } else {
+                            BubbleState.IDLE
+                        }
+                    }
+                },
+                requireOnDevice = requireOnDevice
+            )
         }
     }
 
@@ -1107,10 +1115,11 @@ class AskScreenOverlayService : Service() {
             return
         }
         // SpeechRecognizer listens through the microphone, while PlaybackCapture independently
-        // collects eligible device playback. Android SpeechRecognizer cannot accept arbitrary PCM,
-        // so the transcript currently comes from the microphone path until a PCM-capable ASR engine
-        // is selected and integrated.
-        startTranscribeAudioAction()
+        // collects eligible device playback. For Meeting Copilot, require Android's on-device
+        // recognizer so this feature never silently falls back to online speech processing.
+        // Android SpeechRecognizer cannot accept arbitrary PCM; playback transcription remains
+        // pending a free, on-device PCM-capable engine.
+        startTranscribeAudioAction(requireOnDevice = true)
         playbackCaptureManager.start(
             projection = projection,
             onPcmChunk = { _, _ ->
