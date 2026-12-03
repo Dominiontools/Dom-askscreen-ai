@@ -509,6 +509,9 @@ class AskScreenOverlayService : Service() {
                     },
                     onAnswerTranscript = { transcriptText ->
                         answerTranscribedQuestion(transcriptText)
+                    },
+                    onCreateMeetingNotes = {
+                        createMeetingNotes()
                     }
                 )
             }
@@ -1180,6 +1183,32 @@ class AskScreenOverlayService : Service() {
                 appendRequestFailure(err, queryType, "I could not complete that request.")
             }
         }
+    }
+
+    /** Build meeting notes only after the user taps Notes; no transcript is sent automatically. */
+    private fun createMeetingNotes() {
+        val transcript = sessionMessages.value
+            .filter { it.role == "user" && it.queryType == QueryType.TRANSCRIPTION }
+            .map { it.text.removePrefix("📝 Transcript:").trim() }
+            .filter { it.isNotBlank() }
+            .joinToString("\n")
+        if (transcript.isBlank()) {
+            Toast.makeText(this, "No transcript is available for meeting notes yet.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val prompt = """Create structured meeting notes from the transcript below.
+Return these sections:
+1. Meeting summary
+2. Key topics discussed
+3. Decisions made (write "None stated" if no decision is explicit)
+4. Action items with an owner and deadline only when the transcript states them; otherwise mark them "Not specified"
+5. Open questions and follow-ups
+6. A concise follow-up message draft
+Do not invent names, decisions, owners, deadlines or facts. Clearly label uncertain or incomplete information.
+
+TRANSCRIPT:
+$transcript"""
+        sendFollowUpQuestion(prompt, QueryType.TEXT)
     }
 
     private fun handleQuickChipAction(action: String) {

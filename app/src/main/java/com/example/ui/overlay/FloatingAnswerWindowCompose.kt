@@ -65,7 +65,8 @@ fun FloatingAnswerWindow(
     onPickFile: () -> Unit,
     onExplainAnswer: (String) -> Unit = {},
     onTransformAnswer: (String, String) -> Unit = { _, _ -> },
-    onAnswerTranscript: (String) -> Unit = {}
+    onAnswerTranscript: (String) -> Unit = {},
+    onCreateMeetingNotes: () -> Unit = {}
 ) {
     var inputText by remember { mutableStateOf("") }
     var textScale by remember { mutableFloatStateOf(1.0f) }
@@ -166,8 +167,14 @@ fun FloatingAnswerWindow(
                     }
                 }
 
-                // Right: Controls (A-, A+, Size Preset, TTS, Minimize, Close)
+                // Right: Controls and user-triggered meeting notes action.
                 Row(verticalAlignment = Alignment.CenterVertically) {
+                    TextButton(
+                        onClick = onCreateMeetingNotes,
+                        contentPadding = PaddingValues(horizontal = 5.dp, vertical = 0.dp)
+                    ) {
+                        Text("Notes", color = Color(0xFF34D399), fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                    }
                     // Text Zoom Down
                     IconButton(
                         onClick = { if (textScale > 0.8f) textScale -= 0.1f },
