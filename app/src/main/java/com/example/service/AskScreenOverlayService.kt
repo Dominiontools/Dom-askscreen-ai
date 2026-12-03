@@ -85,6 +85,10 @@ class AskScreenOverlayService : Service() {
         }
 
         fun isRunning(): Boolean = instance != null
+
+        fun refreshWindowProtection() {
+            instance?.applyWindowProtectionToWindows()
+        }
     }
 
     private lateinit var windowManager: WindowManager
@@ -202,6 +206,35 @@ class AskScreenOverlayService : Service() {
         return START_STICKY
     }
 
+    private fun shouldUseLegacySecureFlag(): Boolean =
+        prefs.isClassroomPrivacyMode ||
+            (prefs.isInvisiblePresentationMode && Build.VERSION.SDK_INT < 35)
+
+    private fun applyWindowProtectionToWindows() {
+        fun update(view: View?, params: WindowManager.LayoutParams?) {
+            if (view == null || params == null) return
+
+            if (Build.VERSION.SDK_INT >= 35) {
+                view.setContentSensitivity(
+                    if (prefs.isInvisiblePresentationMode) View.CONTENT_SENSITIVITY_SENSITIVE
+                    else View.CONTENT_SENSITIVITY_NOT_SENSITIVE
+                )
+            }
+
+            params.flags = if (shouldUseLegacySecureFlag()) {
+                params.flags or WindowManager.LayoutParams.FLAG_SECURE
+            } else {
+                params.flags and WindowManager.LayoutParams.FLAG_SECURE.inv()
+            }
+            runCatching { windowManager.updateViewLayout(view, params) }
+        }
+
+        update(bubbleView, bubbleLayoutParams)
+        update(quickMenuComposeView, quickMenuLayoutParams)
+        update(answerWindowView, answerWindowLayoutParams)
+        update(regionOverlayView, regionOverlayView?.layoutParams as? WindowManager.LayoutParams)
+    }
+
     private fun createFloatingBubble() {
         if (bubbleView != null) return
 
@@ -242,6 +275,7 @@ class AskScreenOverlayService : Service() {
         try {
             windowManager.addView(bubble, params)
             isBubbleVisible = true
+            applyWindowProtectionToWindows()
         } catch (e: Exception) {
             Log.e("AskScreenOverlayService", "Failed to add floating bubble to WindowManager", e)
         }
@@ -329,6 +363,7 @@ class AskScreenOverlayService : Service() {
         try {
             windowManager.addView(composeView, params)
             isQuickMenuVisible = true
+            applyWindowProtectionToWindows()
         } catch (e: Exception) {
             Log.e("AskScreenOverlayService", "Failed to add quick menu", e)
         }
@@ -477,6 +512,7 @@ class AskScreenOverlayService : Service() {
         try {
             windowManager.addView(composeView, params)
             isAnswerWindowVisible = true
+            applyWindowProtectionToWindows()
         } catch (e: Exception) {
             Log.e("AskScreenOverlayService", "Failed to add answer window", e)
         }
