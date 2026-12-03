@@ -108,14 +108,14 @@ class AudioCaptureManager(private val context: Context) {
     private fun initSpeechRecognizer(onDeviceOnly: Boolean = false) {
         try {
             speechRecognizer?.destroy()
-            speechRecognizer = if (onDeviceOnly) {
+            speechRecognizer = (if (onDeviceOnly) {
                 if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
                     throw IllegalStateException("On-device speech recognition requires Android 12 or later.")
                 }
                 SpeechRecognizer.createOnDeviceSpeechRecognizer(context)
             } else {
                 SpeechRecognizer.createSpeechRecognizer(context)
-            }.apply {
+            }).apply {
                 setRecognitionListener(object : RecognitionListener {
                     override fun onReadyForSpeech(params: Bundle?) {
                         _isListening.value = true
@@ -198,6 +198,7 @@ class AudioCaptureManager(private val context: Context) {
      */
     fun startListening(languageTag: String? = null, onResult: (String) -> Unit) {
         recognitionLanguageTag = languageTag?.takeIf { it.isNotBlank() }
+        requireOnDeviceRecognition = false
         continuousMode = false
         restartRunnable?.let(mainHandler::removeCallbacks)
         onSpeechResultCallback = onResult
