@@ -2,7 +2,10 @@ package com.example.ui.screens
 
 import android.widget.Toast
 import android.content.Intent
+import android.net.Uri
 import android.provider.Settings
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -27,6 +30,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.AskScreenApp
 import com.example.data.model.WindowSizePreset
+import com.example.data.local.ResumeTextExtractor
 import com.example.ui.theme.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -58,6 +62,23 @@ fun SettingsScreen() {
     var specificTaskTitle by remember { mutableStateOf(prefs.specificTaskTitle) }
     var specificTaskDescription by remember { mutableStateOf(prefs.specificTaskDescription) }
 
+    val cvPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+        if (uri != null) {
+            scope.launch {
+                try {
+                    val extracted = withContext(Dispatchers.IO) {
+                        ResumeTextExtractor.extract(context, uri, context.contentResolver.getType(uri).orEmpty())
+                    }
+                    cvBackgroundContext = extracted.take(18000)
+                    prefs.cvBackgroundContext = cvBackgroundContext
+                    Toast.makeText(context, "CV imported successfully", Toast.LENGTH_SHORT).show()
+                } catch (error: Exception) {
+                    Toast.makeText(context, error.message ?: "Could not read this CV", Toast.LENGTH_LONG).show()
+                }
+            }
+        }
+    }
+
     var isTestingConnection by remember { mutableStateOf(false) }
 
     Column(
@@ -85,6 +106,10 @@ fun SettingsScreen() {
                 fontSize = 11.sp, color = Slate400, lineHeight = 16.sp
             )
             Spacer(modifier = Modifier.height(8.dp))
+            OutlinedButton(
+                onClick = { cvPicker.launch(arrayOf("application/pdf", "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "image/jpeg", "image/png")) },
+                modifier = Modifier.fillMaxWidth()
+            ) { Text("Upload CV (PDF, DOCX, JPG or PNG)") }
             OutlinedTextField(
                 value = cvBackgroundContext,
                 onValueChange = {
