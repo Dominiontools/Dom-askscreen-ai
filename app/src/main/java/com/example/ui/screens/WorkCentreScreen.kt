@@ -29,12 +29,12 @@ private data class WorkTask(
 fun WorkCentreScreen(onOpenAssistant: () -> Unit) {
     val prefs = remember { AskScreenApp.instance.preferencesManager }
     val tasks = listOf(
-        WorkTask("General Data Annotation", "Label, classify and review data using the task guidelines.", Icons.Default.Dataset),
-        WorkTask("Image Annotation", "Image classification, bounding-box guidance and visual labeling.", Icons.Default.Image),
-        WorkTask("Video Annotation", "Review video clips, identify events and label frames or sequences.", Icons.Default.VideoLibrary),
-        WorkTask("Audio Annotation", "Audio labeling, speaker identification and sound-event review.", Icons.Default.GraphicEq),
-        WorkTask("Text Annotation", "Text classification, entity tagging, sentiment and content labeling.", Icons.Default.TextFields),
-        WorkTask("AI Training & Evaluation", "Evaluate AI responses, check accuracy and apply scoring rubrics.", Icons.Default.FactCheck),
+        WorkTask("General Data Annotation", "Label, classify and review data using the task guidelines.", Icons.Default.Dataset, instructions = "Act as a careful data annotator. Follow the supplied taxonomy exactly, label only what is supported, give brief evidence where useful, and flag ambiguous items instead of guessing. Preserve source content and the requested output format."),
+        WorkTask("Image Annotation", "Image classification, bounding-box guidance and visual labeling.", Icons.Default.Image, instructions = "Act as an image annotation assistant. Use only visible evidence. Follow the supplied label taxonomy. For localization, describe object positions and state when exact pixel coordinates cannot be measured. Never invent objects or attributes."),
+        WorkTask("Video Annotation", "Review video clips, identify events and label frames or sequences.", Icons.Default.VideoLibrary, instructions = "Act as a video annotation assistant. Use only supplied frames, timestamps or clip descriptions. Identify observable actions chronologically. Include timestamps only when supplied or measurable. Separate observation from inference and flag uncertain segments."),
+        WorkTask("Audio Annotation", "Audio labeling, speaker identification and sound-event review.", Icons.Default.GraphicEq, instructions = "Act as an audio annotation assistant. Label speech, speaker turns and sound events only when supported by the supplied transcript or notes. Do not guess speaker identity, emotion or obscured words. Mark unintelligible sections and follow the requested format."),
+        WorkTask("Text Annotation", "Text classification, entity tagging, sentiment and content labeling.", Icons.Default.TextFields, instructions = "Act as a text annotation assistant. Apply the supplied taxonomy consistently. Quote exact evidence spans when requested. Do not add facts absent from the text. Preserve quoted wording, distinguish neutral from uncertain sentiment, and return the requested schema."),
+        WorkTask("AI Training & Evaluation", "Evaluate AI responses, check accuracy and apply scoring rubrics.", Icons.Default.FactCheck, instructions = "Act as an impartial AI response evaluator. Apply the supplied rubric and score each criterion separately. Check factual accuracy, instruction following, relevance, completeness and clarity as requested. Cite evidence from the prompt and response. Explain scores briefly and never invent a rubric."),
         WorkTask("Transcription & Translation", "Transcribe audio and translate text while following supplied guidelines.", Icons.Default.Subtitles),
         WorkTask("Research & Information Review", "Research questions, compare sources and organize findings.", Icons.Default.Search),
         WorkTask("Virtual Assistant", "Emails, scheduling, document preparation and routine administration.", Icons.Default.SupportAgent),
@@ -57,6 +57,7 @@ If essential information is missing, ask one focused clarification question."""
     var selected by remember { mutableStateOf<WorkTask?>(null) }
     var customTitle by remember { mutableStateOf(prefs.specificTaskTitle) }
     var customDescription by remember { mutableStateOf(prefs.specificTaskDescription) }
+    var taskMaterial by remember { mutableStateOf("") }
 
     Column(
         Modifier.fillMaxSize().background(Slate950).verticalScroll(rememberScrollState()).padding(16.dp),
@@ -102,9 +103,17 @@ If essential information is missing, ask one focused clarification question."""
                     Text("TASK SETUP", color = ElectricCyan, fontWeight = FontWeight.Bold)
                     OutlinedTextField(value = customTitle, onValueChange = { customTitle = it.take(120) }, modifier = Modifier.fillMaxWidth(), label = { Text("Task name") }, singleLine = true)
                     OutlinedTextField(value = customDescription, onValueChange = { customDescription = it.take(6000) }, modifier = Modifier.fillMaxWidth(), label = { Text("Instructions") }, minLines = 3)
+                    OutlinedTextField(value = taskMaterial, onValueChange = { taskMaterial = it.take(12000) }, modifier = Modifier.fillMaxWidth(), label = { Text("Paste task content / examples / data to work on") }, placeholder = { Text("Add text, transcript, guidelines, examples or evaluation material...") }, minLines = 5)
+                    Text("This material is added to the active task context. Review sensitive content before pasting.", color = Slate400, fontSize = 10.sp)
                     Button(onClick = {
                         prefs.specificTaskTitle = customTitle
-                        prefs.specificTaskDescription = customDescription
+                        prefs.specificTaskDescription = buildString {
+                            append(customDescription.trim())
+                            if (taskMaterial.isNotBlank()) {
+                                append("\n\n[USER-PROVIDED TASK MATERIAL]\n")
+                                append(taskMaterial.trim())
+                            }
+                        }.take(18000)
                         prefs.isSpecificTaskEnabled = true
                         onOpenAssistant()
                     }, modifier = Modifier.fillMaxWidth(), enabled = customTitle.isNotBlank()) { Text("Save and open Specific Task") }
