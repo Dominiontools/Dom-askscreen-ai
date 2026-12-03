@@ -31,6 +31,10 @@ class PreferencesManager(context: Context) {
         private const val KEY_AUTO_SUBMIT = "auto_submit_practice"
         private const val KEY_AUTO_MONITOR_INTERVAL = "auto_monitor_interval_ms"
         private const val KEY_AUDIO_LANGUAGE_TAG = "audio_language_tag"
+        private const val KEY_CV_BACKGROUND = "cv_background_context"
+        private const val KEY_SPECIFIC_TASK_ENABLED = "specific_task_enabled"
+        private const val KEY_SPECIFIC_TASK_TITLE = "specific_task_title"
+        private const val KEY_SPECIFIC_TASK_DESCRIPTION = "specific_task_description"
     }
 
     private val _assistantEnabledFlow = MutableStateFlow(isAssistantEnabled)
@@ -123,6 +127,24 @@ class PreferencesManager(context: Context) {
     var audioLanguageTag: String
         get() = prefs.getString(KEY_AUDIO_LANGUAGE_TAG, "") ?: ""
         set(value) = prefs.edit().putString(KEY_AUDIO_LANGUAGE_TAG, value).apply()
+
+    /** Professional background is separate from the optional task brief. Stored locally on this device. */
+    var cvBackgroundContext: String
+        get() = prefs.getString(KEY_CV_BACKGROUND, "").orEmpty()
+        set(value) = prefs.edit().putString(KEY_CV_BACKGROUND, value.take(18000)).apply()
+
+    /** Specific Task is opt-in; Normal AI remains the default. */
+    var isSpecificTaskEnabled: Boolean
+        get() = prefs.getBoolean(KEY_SPECIFIC_TASK_ENABLED, false)
+        set(value) = prefs.edit().putBoolean(KEY_SPECIFIC_TASK_ENABLED, value).apply()
+
+    var specificTaskTitle: String
+        get() = prefs.getString(KEY_SPECIFIC_TASK_TITLE, "").orEmpty()
+        set(value) = prefs.edit().putString(KEY_SPECIFIC_TASK_TITLE, value.take(120)).apply()
+
+    var specificTaskDescription: String
+        get() = prefs.getString(KEY_SPECIFIC_TASK_DESCRIPTION, "").orEmpty()
+        set(value) = prefs.edit().putString(KEY_SPECIFIC_TASK_DESCRIPTION, value.take(6000)).apply()
 
     var autoMonitorIntervalMs: Long
         get() = prefs.getLong(KEY_AUTO_MONITOR_INTERVAL, 2200L).coerceIn(1500L, 10000L)
