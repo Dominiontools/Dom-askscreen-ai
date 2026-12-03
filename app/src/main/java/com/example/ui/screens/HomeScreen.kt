@@ -47,6 +47,9 @@ fun HomeScreen(
 ) {
     val context = LocalContext.current
     val prefs = remember { AskScreenApp.instance.preferencesManager }
+    var specificTaskEnabled by remember { mutableStateOf(prefs.isSpecificTaskEnabled) }
+    var taskTitle by remember { mutableStateOf(prefs.specificTaskTitle) }
+    var taskDescription by remember { mutableStateOf(prefs.specificTaskDescription) }
 
     var isServiceRunning by remember { mutableStateOf(AskScreenOverlayService.isRunning()) }
     var hasOverlayPermission by remember { mutableStateOf(Settings.canDrawOverlays(context)) }
@@ -195,6 +198,84 @@ fun HomeScreen(
                         color = Slate300,
                         lineHeight = 18.sp
                     )
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(20.dp))
+
+        // RESTORED AI MODE: Normal AI remains available independently of Specific Task.
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(16.dp),
+            color = Slate900,
+            border = BorderStroke(1.dp, if (specificTaskEnabled) ElectricCyan else Slate800)
+        ) {
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("AI MODE", color = ElectricCyan, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        Text(
+                            if (specificTaskEnabled) "Specific Task: ${taskTitle.ifBlank { "Untitled task" }}" else "Normal AI",
+                            color = Color.White,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                    Switch(
+                        checked = specificTaskEnabled,
+                        enabled = !specificTaskEnabled || taskTitle.isNotBlank(),
+                        onCheckedChange = { enabled ->
+                            specificTaskEnabled = enabled
+                            prefs.isSpecificTaskEnabled = enabled
+                        }
+                    )
+                }
+                OutlinedTextField(
+                    value = taskTitle,
+                    onValueChange = {
+                        taskTitle = it.take(120)
+                        prefs.specificTaskTitle = taskTitle
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("Specific task or subject") },
+                    placeholder = { Text("e.g. Data annotation, AI evaluation, transcription") },
+                    singleLine = true,
+                    enabled = true
+                )
+                OutlinedTextField(
+                    value = taskDescription,
+                    onValueChange = {
+                        taskDescription = it.take(6000)
+                        prefs.specificTaskDescription = taskDescription
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    label = { Text("Task instructions (optional)") },
+                    placeholder = { Text("Add task rules, criteria or reference context.") },
+                    minLines = 2,
+                    maxLines = 4
+                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        if (specificTaskEnabled) "Specific Task instructions are applied to AI requests."
+                        else "Normal AI works without a task. Your CV background remains separate in Settings.",
+                        modifier = Modifier.weight(1f), color = Slate300, fontSize = 11.sp
+                    )
+                    TextButton(onClick = {
+                        prefs.specificTaskTitle = taskTitle
+                        prefs.specificTaskDescription = taskDescription
+                        if (taskTitle.isNotBlank()) {
+                            specificTaskEnabled = true
+                            prefs.isSpecificTaskEnabled = true
+                            Toast.makeText(context, "Specific task saved and activated", Toast.LENGTH_SHORT).show()
+                        } else {
+                            specificTaskEnabled = false
+                            prefs.isSpecificTaskEnabled = false
+                            Toast.makeText(context, "Normal AI selected", Toast.LENGTH_SHORT).show()
+                        }
+                    }) { Text("Save") }
                 }
             }
         }
