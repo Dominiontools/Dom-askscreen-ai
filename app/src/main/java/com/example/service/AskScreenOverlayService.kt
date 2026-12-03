@@ -184,7 +184,7 @@ class AskScreenOverlayService : Service() {
             }
             ACTION_READ_SCREEN -> startReadScreenAction()
             ACTION_LISTEN_SCREEN -> startListenAudioAction()
-            ACTION_TRANSCRIBE_AUDIO -> startTranscribeAudioAction()
+            ACTION_TRANSCRIBE_AUDIO -> startTranscribeAudioAction(requireOnDevice = prefs.isOfflineTranscriptionEnabled)
             ACTION_VOICE_INPUT -> startVoiceInput()
             ACTION_READ_AND_LISTEN -> startReadAndListenAction()
             ACTION_TOGGLE_BUBBLE -> toggleBubbleVisibility()
@@ -889,7 +889,7 @@ class AskScreenOverlayService : Service() {
      * SpeechRecognizer uses the device language by default; availability of Yoruba
      * and other languages depends on the installed Android recognition provider.
      */
-    fun startTranscribeAudioAction(requireOnDevice: Boolean = false) {
+    fun startTranscribeAudioAction(requireOnDevice: Boolean = prefs.isOfflineTranscriptionEnabled) {
         serviceScope.launch {
             bubbleState.value = BubbleState.LISTENING_AUDIO
             showAnswerWindow()
@@ -906,7 +906,7 @@ class AskScreenOverlayService : Service() {
                         sessionMessages.value = sessionMessages.value + ChatMessage(
                             role = "user",
                             text = "📝 Transcript: $transcript",
-                            queryType = QueryType.AUDIO
+                            queryType = QueryType.TRANSCRIPTION
                         )
                         liveCaptions.value = "Transcript added. Listening for more speech..."
                         bubbleState.value = if (audioCaptureManager.isContinuousListening) {
