@@ -438,6 +438,33 @@ fun HomeScreen(
 
         Spacer(modifier = Modifier.height(10.dp))
 
+        // Dedicated Class Mode shortcut; uses the existing combined screen-and-audio class engine.
+        QuickActionTile(
+            modifier = Modifier.fillMaxWidth(),
+            title = "Class Mode",
+            subtitle = "Follow a lesson with screen reading and live lecture audio",
+            icon = Icons.Default.School,
+            tint = VibrantPurple,
+            onClick = {
+                if (!hasRecordAudioPermission) {
+                    audioPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                    return@QuickActionTile
+                }
+                if (!isServiceRunning) {
+                    val start = Intent(context, AskScreenOverlayService::class.java).apply {
+                        action = AskScreenOverlayService.ACTION_START
+                    }
+                    ContextCompat.startForegroundService(context, start)
+                    isServiceRunning = true
+                }
+                context.startActivity(
+                    ScreenCaptureActivity.createIntent(context, ScreenCaptureActivity.ACTION_START_BOTH)
+                )
+            }
+        )
+
+        Spacer(modifier = Modifier.height(10.dp))
+
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             QuickActionTile(
                 modifier = Modifier.weight(1f),

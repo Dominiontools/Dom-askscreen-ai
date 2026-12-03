@@ -18,7 +18,12 @@ import androidx.compose.ui.unit.sp
 import com.example.AskScreenApp
 import com.example.ui.theme.*
 
-private data class WorkTask(val title: String, val description: String, val icon: androidx.compose.ui.graphics.vector.ImageVector)
+private data class WorkTask(
+    val title: String,
+    val description: String,
+    val icon: androidx.compose.ui.graphics.vector.ImageVector,
+    val instructions: String = description
+)
 
 @Composable
 fun WorkCentreScreen(onOpenAssistant: () -> Unit) {
@@ -33,7 +38,21 @@ fun WorkCentreScreen(onOpenAssistant: () -> Unit) {
         WorkTask("Transcription & Translation", "Transcribe audio and translate text while following supplied guidelines.", Icons.Default.Subtitles),
         WorkTask("Research & Information Review", "Research questions, compare sources and organize findings.", Icons.Default.Search),
         WorkTask("Virtual Assistant", "Emails, scheduling, document preparation and routine administration.", Icons.Default.SupportAgent),
-        WorkTask("Customer Support", "Draft helpful replies, classify requests and resolve customer issues.", Icons.Default.HeadsetMic)
+        WorkTask("Customer Support", "Draft helpful replies, classify requests and resolve customer issues.", Icons.Default.HeadsetMic),
+        WorkTask(
+            "Understand Work",
+            "Turn a job description, project brief or task guideline into a clear action plan.",
+            Icons.Default.Work,
+            instructions = """Act as my work-instructions analyst. When I provide a job description, project brief, task guideline or client instruction:
+1. Explain the objective in plain language.
+2. Break the work into clear, ordered steps.
+3. List the expected deliverables and required format.
+4. Identify tools, rules, constraints and deadlines explicitly mentioned.
+5. Explain the quality criteria and common mistakes to avoid.
+6. Create a practical checklist I can follow.
+7. Separate facts stated in the brief from assumptions. Never invent requirements.
+If essential information is missing, ask one focused clarification question."""
+        )
     )
     var selected by remember { mutableStateOf<WorkTask?>(null) }
     var customTitle by remember { mutableStateOf(prefs.specificTaskTitle) }
@@ -72,7 +91,7 @@ fun WorkCentreScreen(onOpenAssistant: () -> Unit) {
                     TextButton(onClick = {
                         selected = task
                         customTitle = task.title
-                        customDescription = task.description
+                        customDescription = task.instructions
                     }) { Text("Select") }
                 }
             }
