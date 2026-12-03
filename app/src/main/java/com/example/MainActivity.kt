@@ -21,6 +21,8 @@ import androidx.compose.ui.unit.sp
 import com.example.ui.screens.HistoryScreen
 import com.example.ui.screens.AccountScreen
 import com.example.ui.screens.WorkCentreScreen
+import com.example.ui.screens.AdminScreen
+import com.example.ui.screens.SupportScreen
 import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.SettingsScreen
 import com.example.ui.screens.UploadScreen
@@ -102,8 +104,8 @@ class MainActivity : ComponentActivity() {
                             .windowInsetsPadding(WindowInsets.statusBars)
                     ) {
                         when {
-                            showAccountAdmin -> Text("Administrator tools are being restored.", color = Color.White, modifier = Modifier.padding(20.dp))
-                            showAccountSupport -> Text("Support tools are being restored.", color = Color.White, modifier = Modifier.padding(20.dp))
+                            showAccountAdmin -> AdminScreen(onBack = { showAccountAdmin = false })
+                            showAccountSupport -> SupportScreen(onBack = { showAccountSupport = false })
                             else -> when (selectedTab) {
                                 NavigationTab.HOME -> HomeScreen(
                                     onNavigateToUpload = { selectedTab = NavigationTab.UPLOAD },
