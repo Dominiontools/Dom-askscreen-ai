@@ -784,7 +784,7 @@ class AskScreenOverlayService : Service() {
             showAnswerWindow()
             liveCaptions.value = "Listening to audio..."
 
-            audioCaptureManager.startContinuousListening(prefs.audioLanguageTag) { transcript ->
+            audioCaptureManager.startContinuousListening(languageTag = prefs.audioLanguageTag, onFatalError = null) { transcript ->
                 serviceScope.launch {
                     if (!audioAnswerMutex.tryLock()) {
                         liveCaptions.value = "Processing the previous question..."
@@ -890,7 +890,7 @@ class AskScreenOverlayService : Service() {
             showAnswerWindow()
             liveCaptions.value = "Listening to accompanying audio..."
 
-            audioCaptureManager.startContinuousListening(prefs.audioLanguageTag) { transcript ->
+            audioCaptureManager.startContinuousListening(languageTag = prefs.audioLanguageTag, onFatalError = null) { transcript ->
                 serviceScope.launch {
                     if (!audioAnswerMutex.tryLock()) {
                         liveCaptions.value = "Processing the previous question..."
