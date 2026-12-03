@@ -1132,7 +1132,7 @@ class AskScreenOverlayService : Service() {
                 }
             }
         )
-        updateAssistantNotification("Meeting audio capture active — eligible app audio only; transcription not connected yet")
+        updateAssistantNotification("Meeting capture active — on-device microphone transcription; internal playback is captured but not transcribed")
         Toast.makeText(this, "Meeting audio capture started. Only eligible app audio can be captured.", Toast.LENGTH_LONG).show()
     }
 
