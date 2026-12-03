@@ -446,7 +446,7 @@ fun HomeScreen(
             }
         )
         Text(
-            text = "Android will ask before capture. Microphone speech is transcribed using your device's speech-recognition provider; eligible app playback is captured separately but is not yet transcribed. Some apps block playback capture, and calls may not be available.",
+            text = "Android will ask before capture. Meeting Copilot uses on-device microphone speech recognition only when your phone supports it; it will not switch to online recognition. Eligible app playback is captured separately but is not yet transcribed. Some apps block playback capture, and calls may not be available.",
             fontSize = 11.sp,
             color = Slate400,
             lineHeight = 16.sp
