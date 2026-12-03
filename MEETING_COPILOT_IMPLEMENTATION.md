@@ -2,51 +2,62 @@
 
 ## Goal
 
-Add a NoteMotion-style meeting assistant to the existing Android app without replacing the current screen assistant, floating bubble, microphone transcription, or history.
+Add a NoteMotion-style meeting assistant inside the existing Android app while preserving the current screen assistant, floating bubble, microphone transcription, and history.
 
-## Current repository baseline
+## Implemented on this feature branch
 
-The existing app already has:
-- A floating overlay service and resizable answer window.
-- Continuous Android speech recognition through the microphone.
-- Transcript-only and spoken-question modes.
-- Screen capture and combined screen-plus-microphone mode.
+- Added an Android 10+ playback-capture manager that receives eligible app playback as short-lived 16 kHz mono PCM16 chunks.
+- Reuses the user's MediaProjection permission flow for playback capture.
+- Added a Meeting Copilot start entry from the app home screen, with microphone permission handling and Android's system capture-consent flow.
+- Starts the existing microphone-based speech recognizer as the current transcript fallback.
+- Adds a stop action for both the playback-capture manager and microphone speech recognizer, plus a foreground-notification action to stop meeting audio.
+- Explains in the home-screen UI that microphone transcription and internal playback capture are separate paths, and that playback capture is not yet transcribed.
+- Playback PCM is currently discarded in memory by the service callback; it is not saved or uploaded.
 
-The existing AudioCaptureManager uses Android speech recognition through the microphone. It does not accept arbitrary PCM input, so it cannot directly transcribe audio captured from another app.
+## What this currently does — and does not do
 
-## Foundation added on this branch
+The current build is a **capture foundation**, not a complete NoteMotion-style Meeting Copilot.
 
-- AudioPlaybackCaptureManager captures eligible Android app playback as in-memory 16 kHz mono PCM16 chunks on Android 10+.
-- ScreenCaptureManager.mediaProjectionForPlaybackCapture() exposes the existing user-approved MediaProjection token to the service layer.
-- The capture manager does not save, upload, or transcribe audio. The callback consumer owns the next processing step.
-- The Android build workflow includes this feature branch in its push filter.
+- The visible transcript comes from the phone microphone through the existing Android SpeechRecognizer integration.
+- The separate internal playback stream is captured only when Android and the source app permit it. It is not connected to speech recognition yet.
+- Android SpeechRecognizer does not accept arbitrary PCM chunks, so the playback stream cannot simply be passed into the existing microphone recognizer.
+- The current flow does not yet provide AI-generated live reply suggestions, meeting Q&A, summaries, decisions, action items, or follow-up drafts.
+- No physical Samsung Note 20 compatibility test has been recorded; a successful build is not proof of device-level capture compatibility.
 
-## Platform constraints
+## Android platform limits
 
-- Playback capture requires Android 10+ and a user-approved MediaProjection session, plus RECORD_AUDIO permission.
-- Only eligible playback usages are captured. The source app can opt out; protected/DRM streams are unavailable.
-- Android playback capture is not a general-purpose phone-call recorder. Do not advertise guaranteed capture of both sides of cellular or third-party VoIP calls.
-- Older Android versions must use the existing microphone mode.
-- A successful AudioRecord start does not prove the source app is sending capturable audio; the app must handle silence and capture-policy failures.
+- Playback capture requires Android 10+ and a user-approved MediaProjection session.
+- The source app must allow playback capture and use an eligible audio usage. Protected/DRM streams and apps that opt out cannot be captured.
+- This is not a guaranteed cellular-call or third-party VoIP two-sided recorder.
+- The microphone fallback may primarily capture nearby voices and may not reliably capture remote meeting participants.
+- Speech recognition is provided by the Android speech-recognition service selected on the device. Its offline availability and whether processing leaves the device depend on that provider and device settings.
 
-## Remaining work before calling this a usable Meeting Copilot
+## Free-only implementation rule
 
-1. Add an explicit Meeting Copilot start/stop flow in the existing overlay service and UI.
-2. Select and integrate a speech-to-text engine that accepts PCM chunks. Prefer an offline/on-device option to avoid mandatory paid APIs and transmitting private meeting audio. Confirm model size, supported languages, device performance, and data-download cost before bundling or downloading any model.
-3. Build a rolling transcript with timestamps and speaker labels only where the selected engine can support them reliably.
-4. Add user-triggered AI questions and suggested replies using the existing repository/model path, without sending every partial transcript to the model.
-5. Add meeting summary, decisions, action items, and follow-up draft generation.
-6. Add explicit session consent, visible recording status, pause/stop controls, retention/deletion controls, and clear disclosure when audio is processed off-device.
-7. Add tests for API-level gating, capture lifecycle, error handling, no-audio/silence behavior, and physical-device compatibility.
+The project must remain free. Do not add paid APIs, subscriptions, paid transcription providers, credit-card requirements, or paid model downloads.
 
-## Privacy and cost requirements
+For the next PCM transcription step, investigate a free/on-device option first. Before adding any model, report its download size, storage needs, supported languages, and device-performance implications. Do not start a large download or introduce any cost without the user's explicit approval. If a genuinely useful feature cannot be delivered free, explain the limitation rather than silently switching to a paid service.
+
+## Privacy requirements
 
 - Do not persist raw PCM by default.
-- Do not upload audio or transcripts without clear user-facing disclosure and an explicit session action.
-- Do not add a paid provider, API key requirement, or large model download without the user's approval.
-- Never promise invisibility from meeting hosts, screen-share recording, or device monitoring.
-- Keep the existing screen-assistant features intact.
+- Do not upload raw audio or transcripts without clear disclosure and an explicit user action.
+- Keep capture visibly user-initiated, with clear start/stop state and a working stop path.
+- Explain that Android's selected speech-recognition provider may process microphone audio off-device.
+- Never promise invisible recording or guaranteed capture of all meeting participants.
 
-## Verification status
+## Remaining work
 
-This branch contains the playback-capture foundation only. An Android APK build and physical-device test are still required. The capture foundation is not yet wired into a complete transcription or meeting-assistant experience.
+1. Integrate a free PCM-capable speech-to-text engine only after checking model size, language coverage, offline behavior, and device requirements.
+2. Build a rolling transcript with timestamps; add speaker labels only if the chosen engine supports them reliably.
+3. Add user-triggered questions and context-aware suggested replies using the existing AI path, without sending every partial transcript automatically.
+4. Add meeting summary, decisions, action items, and follow-up draft generation.
+5. Add explicit pause/resume controls, session history, retention/deletion controls, and clear capture-state UI.
+6. Add tests for API-level gating, capture lifecycle, silence, error handling, and physical-device compatibility.
+
+## Verification
+
+- GitHub Actions run #840 completed successfully for commit `8e31739cec1f9ecac15638aa5e80e498ba4309ff`.
+- The debug APK artifact was produced successfully.
+- Build success verifies compilation and configured automated checks only; it does not verify live audio capture on a physical phone.
+- Work remains on `feature/meeting-copilot-foundation`. Do not merge, deploy, or release without the user's explicit approval.
