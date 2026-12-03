@@ -19,6 +19,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.ui.screens.HistoryScreen
+import com.example.ui.screens.AccountScreen
+import com.example.ui.screens.WorkCentreScreen
 import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.SettingsScreen
 import com.example.ui.screens.UploadScreen
@@ -31,7 +33,9 @@ import com.example.ui.theme.Slate950
 enum class NavigationTab(val label: String, val icon: ImageVector) {
     HOME("Hub", Icons.Default.Home),
     UPLOAD("Uploads", Icons.Default.CloudUpload),
+    WORK("Work", Icons.Default.Work),
     HISTORY("History", Icons.Default.History),
+    ACCOUNT("Account", Icons.Default.AccountCircle),
     SETTINGS("Settings", Icons.Default.Settings)
 }
 
@@ -51,6 +55,8 @@ class MainActivity : ComponentActivity() {
         setContent {
             AskScreenTheme {
                 var selectedTab by remember { currentSelectedTab }
+                var showAccountAdmin by remember { mutableStateOf(false) }
+                var showAccountSupport by remember { mutableStateOf(false) }
 
                 Scaffold(
                     modifier = Modifier.fillMaxSize(),
@@ -95,14 +101,23 @@ class MainActivity : ComponentActivity() {
                             .padding(innerPadding)
                             .windowInsetsPadding(WindowInsets.statusBars)
                     ) {
-                        when (selectedTab) {
-                            NavigationTab.HOME -> HomeScreen(
-                                onNavigateToUpload = { selectedTab = NavigationTab.UPLOAD },
-                                onNavigateToSettings = { selectedTab = NavigationTab.SETTINGS }
-                            )
-                            NavigationTab.UPLOAD -> UploadScreen()
-                            NavigationTab.HISTORY -> HistoryScreen()
-                            NavigationTab.SETTINGS -> SettingsScreen()
+                        when {
+                            showAccountAdmin -> Text("Administrator tools are being restored.", color = Color.White, modifier = Modifier.padding(20.dp))
+                            showAccountSupport -> Text("Support tools are being restored.", color = Color.White, modifier = Modifier.padding(20.dp))
+                            else -> when (selectedTab) {
+                                NavigationTab.HOME -> HomeScreen(
+                                    onNavigateToUpload = { selectedTab = NavigationTab.UPLOAD },
+                                    onNavigateToSettings = { selectedTab = NavigationTab.SETTINGS }
+                                )
+                                NavigationTab.UPLOAD -> UploadScreen()
+                                NavigationTab.WORK -> WorkCentreScreen(onOpenAssistant = { selectedTab = NavigationTab.HOME })
+                                NavigationTab.HISTORY -> HistoryScreen()
+                                NavigationTab.SETTINGS -> SettingsScreen()
+                                NavigationTab.ACCOUNT -> AccountScreen(
+                                    onAdminAccess = { showAccountAdmin = true },
+                                    onSupportAccess = { showAccountSupport = true }
+                                )
+                            }
                         }
                     }
                 }
