@@ -63,6 +63,7 @@ fun SettingsScreen() {
     var specificTaskDescription by remember { mutableStateOf(prefs.specificTaskDescription) }
     var isClassroomPrivacyMode by remember { mutableStateOf(prefs.isClassroomPrivacyMode) }
     var isInvisiblePresentationMode by remember { mutableStateOf(prefs.isInvisiblePresentationMode) }
+    var isOfflineTranscriptionEnabled by remember { mutableStateOf(prefs.isOfflineTranscriptionEnabled) }
 
     val cvPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         if (uri != null) {
@@ -195,6 +196,29 @@ fun SettingsScreen() {
                 },
                 enabled = cvBackgroundContext.isNotBlank()
             ) { Text("Clear CV background", color = Slate400) }
+        }
+
+        Spacer(modifier = Modifier.height(16.dp))
+
+        SettingsCard(title = "Transcriber", icon = Icons.Default.ClosedCaption) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("Offline-only transcription", fontSize = 13.sp, color = Color.White, fontWeight = FontWeight.SemiBold)
+                    Text("When enabled, speech recognition must run on the device. It will not fall back to online recognition. Requires Android 12+ and an installed offline language model.", fontSize = 11.sp, color = Slate400, lineHeight = 16.sp)
+                }
+                Switch(
+                    checked = isOfflineTranscriptionEnabled,
+                    onCheckedChange = {
+                        isOfflineTranscriptionEnabled = it
+                        prefs.isOfflineTranscriptionEnabled = it
+                    },
+                    colors = SwitchDefaults.colors(checkedTrackColor = ElectricCyan)
+                )
+            }
         }
 
         Spacer(modifier = Modifier.height(16.dp))
