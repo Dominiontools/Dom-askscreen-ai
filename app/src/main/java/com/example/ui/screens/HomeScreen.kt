@@ -408,6 +408,47 @@ fun HomeScreen(
 
         Spacer(modifier = Modifier.height(24.dp))
 
+        // MEETING COPILOT — explicit system permission is requested before capture.
+        Text(
+            text = "MEETING COPILOT",
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Bold,
+            color = Slate400,
+            letterSpacing = 1.sp
+        )
+        Spacer(modifier = Modifier.height(8.dp))
+        QuickActionTile(
+            modifier = Modifier.fillMaxWidth(),
+            title = "Start Meeting Audio Capture",
+            subtitle = "Android 10+ · eligible app audio only",
+            icon = Icons.Default.Headphones,
+            tint = VibrantPurple,
+            onClick = {
+                if (!hasOverlayPermission) {
+                    Toast.makeText(context, "Grant 'Display over other apps' first", Toast.LENGTH_SHORT).show()
+                    return@QuickActionTile
+                }
+                if (!isServiceRunning) {
+                    val start = Intent(context, AskScreenOverlayService::class.java).apply {
+                        action = AskScreenOverlayService.ACTION_START
+                    }
+                    ContextCompat.startForegroundService(context, start)
+                    isServiceRunning = true
+                }
+                context.startActivity(
+                    ScreenCaptureActivity.createIntent(context, ScreenCaptureActivity.ACTION_MEETING_COPILOT)
+                )
+            }
+        )
+        Text(
+            text = "Capture starts only after Android's permission prompt. Some apps block playback capture; cellular and many VoIP calls may not be available. This build captures audio transiently but does not yet transcribe it.",
+            fontSize = 11.sp,
+            color = Slate400,
+            lineHeight = 16.sp
+        )
+
+        Spacer(modifier = Modifier.height(24.dp))
+
         // SAMPLE TEST QUESTION (PRACTICE CANVAS)
         Text(
             text = "SAMPLE TEST CANVAS",
