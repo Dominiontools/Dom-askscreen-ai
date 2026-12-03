@@ -550,24 +550,35 @@ fun MessageBubble(
                     lineHeight = (17 * textScale).sp
                 )
 
+                if (isUser && msg.queryType == QueryType.TRANSCRIPTION) {
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.End
+                    ) {
+                        Text(
+                            text = "Answer",
+                            fontSize = 10.sp,
+                            color = Color(0xFFA78BFA),
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(4.dp))
+                                .clickable { onAnswerTranscript() }
+                                .padding(4.dp)
+                        )
+                        Text(
+                            text = "Copy",
+                            fontSize = 10.sp,
+                            color = Color(0xFF38BDF8),
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(4.dp))
+                                .clickable { onCopy() }
+                                .padding(4.dp)
+                        )
+                    }
+                }
+
                 if (!isUser) {
                     Spacer(modifier = Modifier.height(4.dp))
-                    if (msg.queryType == QueryType.TRANSCRIPTION) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.End
-                        ) {
-                            Text(
-                                text = "Answer",
-                                fontSize = 10.sp,
-                                color = Color(0xFFA78BFA),
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(4.dp))
-                                    .clickable { onAnswerTranscript() }
-                                    .padding(4.dp)
-                            )
-                        }
-                    }
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.Start
