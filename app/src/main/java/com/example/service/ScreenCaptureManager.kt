@@ -75,6 +75,9 @@ class ScreenCaptureManager(private val context: Context) {
 
     fun hasMediaProjection(): Boolean = mediaProjection != null
 
+    /** Returns the active user-approved projection for eligible playback-audio capture. */
+    fun mediaProjectionForPlaybackCapture(): MediaProjection? = mediaProjection
+
     private fun refreshDisplayMetrics() {
         try {
             val windowManager = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
