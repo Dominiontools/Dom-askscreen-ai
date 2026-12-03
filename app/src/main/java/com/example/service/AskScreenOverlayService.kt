@@ -61,6 +61,7 @@ class AskScreenOverlayService : Service() {
         const val ACTION_AUTO_PAUSE = "com.example.action.AUTO_PAUSE"
         const val ACTION_AUTO_RESUME = "com.example.action.AUTO_RESUME"
         const val ACTION_AUTO_STOP = "com.example.action.AUTO_STOP"
+        const val ACTION_MEETING_CAPTURE_STOP = "com.example.action.MEETING_CAPTURE_STOP"
 
         private var instance: AskScreenOverlayService? = null
 
@@ -91,6 +92,7 @@ class AskScreenOverlayService : Service() {
     private lateinit var repository: AskScreenRepository
     private lateinit var screenCaptureManager: ScreenCaptureManager
     private lateinit var audioCaptureManager: AudioCaptureManager
+    private lateinit var playbackCaptureManager: AudioPlaybackCaptureManager
     private lateinit var ttsManager: TtsManager
 
     private val serviceScope = CoroutineScope(Dispatchers.Main + SupervisorJob())
@@ -139,6 +141,7 @@ class AskScreenOverlayService : Service() {
         repository = AskScreenRepository(this)
         screenCaptureManager = ScreenCaptureManager(this)
         audioCaptureManager = AudioCaptureManager(this)
+        playbackCaptureManager = AudioPlaybackCaptureManager()
         ttsManager = TtsManager(this)
         audioCaptureManager.onFatalRecognitionError = { message ->
             serviceScope.launch {
@@ -185,6 +188,7 @@ class AskScreenOverlayService : Service() {
             ACTION_AUTO_PAUSE -> pauseAutoMonitor()
             ACTION_AUTO_RESUME -> resumeAutoMonitor()
             ACTION_AUTO_STOP -> stopAutoMonitor()
+            ACTION_MEETING_CAPTURE_STOP -> stopMeetingPlaybackCapture()
         }
 
         // Handle MediaProjection payload if delivered via intent
@@ -1092,6 +1096,38 @@ class AskScreenOverlayService : Service() {
         }
     }
 
+    private fun startMeetingPlaybackCapture() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+            Toast.makeText(this, "Meeting audio capture requires Android 10 or later. Use microphone transcription instead.", Toast.LENGTH_LONG).show()
+            return
+        }
+        val projection = screenCaptureManager.mediaProjectionForPlaybackCapture()
+        if (projection == null) {
+            Toast.makeText(this, "Screen/audio capture permission is required to start Meeting Copilot audio capture.", Toast.LENGTH_LONG).show()
+            return
+        }
+        playbackCaptureManager.start(
+            projection = projection,
+            onPcmChunk = { _, _ ->
+                // PCM is intentionally kept transient; transcription is connected in a later phase.
+            },
+            onError = { message ->
+                serviceScope.launch {
+                    updateAssistantNotification("Meeting audio capture unavailable — $message")
+                    Toast.makeText(this@AskScreenOverlayService, message, Toast.LENGTH_LONG).show()
+                }
+            }
+        )
+        updateAssistantNotification("Meeting audio capture active — eligible app audio only; transcription not connected yet")
+        Toast.makeText(this, "Meeting audio capture started. Only eligible app audio can be captured.", Toast.LENGTH_LONG).show()
+    }
+
+    private fun stopMeetingPlaybackCapture() {
+        playbackCaptureManager.stop()
+        updateAssistantNotification("Meeting audio capture stopped")
+        Toast.makeText(this, "Meeting audio capture stopped.", Toast.LENGTH_SHORT).show()
+    }
+
     fun handleMediaProjectionGranted(resultCode: Int, data: Intent, targetAction: String) {
         val projectionManager = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
         val projection = projectionManager.getMediaProjection(resultCode, data)
@@ -1103,6 +1139,7 @@ class AskScreenOverlayService : Service() {
                 ScreenCaptureActivity.ACTION_START_BOTH -> startReadAndListenAction()
                 ScreenCaptureActivity.ACTION_SELECT_REGION -> startSelectRegionAction()
                 ScreenCaptureActivity.ACTION_AUTO_MONITOR -> startAutoMonitor()
+                ScreenCaptureActivity.ACTION_MEETING_COPILOT -> startMeetingPlaybackCapture()
             }
         } else {
             handleMediaProjectionDenied()
@@ -1191,6 +1228,7 @@ class AskScreenOverlayService : Service() {
         bubbleView = null
         screenCaptureManager.stop()
         audioCaptureManager.destroy()
+        playbackCaptureManager.destroy()
         ttsManager.destroy()
     }
 
