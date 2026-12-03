@@ -1106,10 +1106,15 @@ class AskScreenOverlayService : Service() {
             Toast.makeText(this, "Screen/audio capture permission is required to start Meeting Copilot audio capture.", Toast.LENGTH_LONG).show()
             return
         }
+        // SpeechRecognizer listens through the microphone, while PlaybackCapture independently
+        // collects eligible device playback. Android SpeechRecognizer cannot accept arbitrary PCM,
+        // so the transcript currently comes from the microphone path until a PCM-capable ASR engine
+        // is selected and integrated.
+        startTranscribeAudioAction()
         playbackCaptureManager.start(
             projection = projection,
             onPcmChunk = { _, _ ->
-                // PCM is intentionally kept transient; transcription is connected in a later phase.
+                // Keep playback PCM transient; never persist or upload raw audio here.
             },
             onError = { message ->
                 serviceScope.launch {
@@ -1124,6 +1129,9 @@ class AskScreenOverlayService : Service() {
 
     private fun stopMeetingPlaybackCapture() {
         playbackCaptureManager.stop()
+        audioCaptureManager.stopListening()
+        liveCaptions.value = "Meeting capture stopped"
+        bubbleState.value = BubbleState.IDLE
         updateAssistantNotification("Meeting audio capture stopped")
         Toast.makeText(this, "Meeting audio capture stopped.", Toast.LENGTH_SHORT).show()
     }
