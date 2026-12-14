@@ -1312,6 +1312,14 @@ Instructions:
             "SUMMARIZE" -> sendFollowUpQuestion("Summarize the main takeaway in 2 crisp bullet points.")
             "TRANSLATE" -> sendFollowUpQuestion("Translate the question and answer into Spanish and French.")
             "EXTRACT_TEXT" -> sendFollowUpQuestion("Extract all the visible text verbatim from the screen image.")
+            "INTERVIEW_ANSWER" -> sendFollowUpQuestion("Answer the latest interview question using only facts supported by my saved CV and career information. If my background does not support a claim, say so. Give a clear, specific, natural first-person answer.")
+            "INTERVIEW_NATURAL" -> sendFollowUpQuestion("Rewrite the previous interview answer so it sounds natural, confident, and human while keeping every factual claim unchanged.")
+            "INTERVIEW_SHORTEN" -> sendFollowUpQuestion("Shorten the previous interview answer to a concise spoken response while preserving its key facts.")
+            "INTERVIEW_CV" -> sendFollowUpQuestion("Compare the latest interview question or job requirements with my saved CV. List only genuine matching skills and experience, and identify gaps without inventing experience.")
+            "MEETING_SUMMARY" -> sendFollowUpQuestion("Summarize the meeting transcript captured in this session. Separate key topics, decisions, and unresolved questions. Do not invent missing details.")
+            "MEETING_DECISIONS" -> sendFollowUpQuestion("Extract only explicit decisions from the meeting transcript in this session. If there are none, say none were stated.")
+            "MEETING_ACTIONS" -> sendFollowUpQuestion("Extract action items from the meeting transcript in this session. Include owner and due date only when explicitly stated; otherwise write Not stated.")
+            "MEETING_EMAIL" -> sendFollowUpQuestion("Draft a concise professional follow-up email based only on the meeting transcript in this session. Do not invent commitments, owners, or dates.")
             "COPY_ANSWER" -> {
                 val lastAnswer = sessionMessages.value.lastOrNull { it.role == "model" }?.text
                 if (!lastAnswer.isNullOrEmpty()) {
