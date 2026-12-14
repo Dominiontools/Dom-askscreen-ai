@@ -148,7 +148,7 @@ fun InterviewModeScreen(onBack: () -> Unit) {
                                         busy = true
                                         error = ""
                                         val result = AskScreenApp.instance.repository.askScreenAi(
-                                            "Revise ONLY the answer below. Return only the replacement answer, with no headings or explanation. $instruction\n\nOriginal answer:\n$previousAnswer",
+                                            "INTERVIEW MODE. Revise ONLY the candidate's existing answer below. Keep it in first person as the interview candidate, never as an AI. Use the user's saved CV as the source of truth for personal facts; do not invent qualifications, employers, dates, skills or achievements. Keep the job description context relevant. Interview question: $question\\nJob description: $jobDescription\\n$instruction Return only the replacement answer, with no headings or explanation.\\n\\nOriginal answer:\\n$previousAnswer",
                                             QueryType.TEXT
                                         )
                                         result.onSuccess {
