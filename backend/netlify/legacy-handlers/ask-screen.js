@@ -6,8 +6,8 @@ const { randomUUID } = require('crypto');
 /**
  * AskScreen AI — Netlify serverless model router
  * API keys are read only from Netlify environment variables.
- * Text requests can fail over across configured providers. Requests containing
- * attachments are sent only to Gemini so media is never silently discarded.
+ * Cloudflare is primary for text/vision; Gemini is fallback and handles PDF/audio.
+ * Groq remains an additional compatible fallback. Attachments are never discarded.
  */
 
 const rateLimitMap = new Map();
@@ -375,21 +375,8 @@ function getProviders(payload) {
   const hasUnsupportedMedia = payload.files.length > 0 || Boolean(payload.audio);
   const providers = [];
 
-  // Groq is the first free text/vision route. Its Qwen vision model accepts
-  // OpenAI-compatible image_url data URLs (up to three images per request).
-  const groqKey = typeof process.env.GROQ_API_KEY === 'string'
-    ? process.env.GROQ_API_KEY.trim() : '';
-  if (groqKey && (!hasImages || payload.images.length <= 3) && !hasUnsupportedMedia) {
-    providers.push({
-      name: 'Groq',
-      type: 'openai',
-      key: groqKey,
-      url: 'https://api.groq.com/openai/v1/chat/completions',
-      model: process.env.GROQ_MODEL || 'qwen/qwen3.8-27b'
-    });
-  }
-
-  // Cloudflare Workers AI is the second free text/vision route.
+  // Cloudflare Workers AI is the primary text/vision provider.
+  // Keep unsupported PDF/audio payloads on Gemini, which handles those formats.
   const cfToken = process.env.CLOUDFLARE_API_TOKEN || process.env.CLOUDFLARE_API_KEY;
   const accountId = process.env.CLOUDFLARE_ACCOUNT_ID;
   if (cfToken && accountId && !hasUnsupportedMedia) {
@@ -402,8 +389,7 @@ function getProviders(payload) {
     });
   }
 
-  // Keep Gemini available as the final fallback and as the existing PDF/audio
-  // handler. Those attachment types are not silently sent to text-only routes.
+  // Gemini is the first fallback for text/vision and the supported PDF/audio route.
   const geminiKeys = [
     process.env.GEMINI_API_KEY,
     process.env.GEMINI_API_KEY2,
@@ -415,6 +401,20 @@ function getProviders(payload) {
   if (geminiKeys.length) {
     providers.push({
       name: 'Gemini', type: 'gemini', keys: geminiKeys, model: geminiModelFor(payload)
+    });
+  }
+
+  // Preserve Groq as an additional fallback for compatible text/vision requests.
+  // Groq is distinct from xAI's Grok; no Grok API key is assumed or fabricated.
+  const groqKey = typeof process.env.GROQ_API_KEY === 'string'
+    ? process.env.GROQ_API_KEY.trim() : '';
+  if (groqKey && (!hasImages || payload.images.length <= 3) && !hasUnsupportedMedia) {
+    providers.push({
+      name: 'Groq',
+      type: 'openai',
+      key: groqKey,
+      url: 'https://api.groq.com/openai/v1/chat/completions',
+      model: process.env.GROQ_MODEL || 'qwen/qwen3.8-27b'
     });
   }
 
