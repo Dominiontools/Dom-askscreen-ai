@@ -86,7 +86,15 @@ fun MeetingModeScreen(onBack: () -> Unit) {
                         if (!attachmentDir.exists() && !attachmentDir.mkdirs()) {
                             throw IllegalStateException("Could not save this attachment on the device.")
                         }
-                        val storedFile = java.io.File(attachmentDir, java.util.UUID.randomUUID().toString() + ".bin")
+                        val extension = name.substringAfterLast('.', "").takeIf { it.length in 1..8 }?.let { ".$it" }
+                            ?: when {
+                                mime == "application/pdf" -> ".pdf"
+                                mime == "text/plain" -> ".txt"
+                                mime.contains("wordprocessingml") -> ".docx"
+                                mime.startsWith("image/") -> "." + mime.substringAfter("/")
+                                else -> ".dat"
+                            }
+                        val storedFile = java.io.File(attachmentDir, java.util.UUID.randomUUID().toString() + extension)
                         storedFile.writeBytes(bytes)
                         Triple(MediaItem(mimeType = mime, base64Data = Base64.encodeToString(bytes, Base64.NO_WRAP), fileName = name), name, storedFile.absolutePath)
                     }
@@ -223,6 +231,11 @@ fun MeetingModeScreen(onBack: () -> Unit) {
                                                     val mime = when (file.extension.lowercase()) {
                                                         "pdf" -> "application/pdf"
                                                         "txt" -> "text/plain"
+                                                        "docx" -> "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+                                                        "png" -> "image/png"
+                                                        "jpg", "jpeg" -> "image/jpeg"
+                                                        "webp" -> "image/webp"
+                                                        "gif" -> "image/gif"
                                                         else -> "application/octet-stream"
                                                     }
                                                     MediaItem(mimeType = mime, base64Data = Base64.encodeToString(bytes, Base64.NO_WRAP), fileName = file.name)
