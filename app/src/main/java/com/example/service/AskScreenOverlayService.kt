@@ -412,7 +412,8 @@ class AskScreenOverlayService : Service() {
                     },
                     onOpenMeetingAssistant = {
                         hideQuickActionMenu()
-                        liveCaptions.value = "Meeting Assistant floating panel. Use the microphone to capture a session, then stop to analyse the complete recording."
+                        floatingWorkspaceTitle.value = "Meeting Assistant"
+                        liveCaptions.value = "Meeting Assistant: use the microphone to capture the meeting, then stop to analyse the complete recording."
                         showAnswerWindow()
                     },
                     onOpenMainApp = {
