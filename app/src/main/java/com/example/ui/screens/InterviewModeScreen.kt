@@ -27,6 +27,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import com.example.AskScreenApp
+import com.example.data.local.WorkspaceSavedSession
+import com.example.data.local.WorkspaceSessionStore
 import com.example.data.model.QueryType
 import com.example.service.AudioCaptureManager
 import com.example.ui.theme.*
@@ -45,6 +47,8 @@ fun InterviewModeScreen(onBack: () -> Unit) {
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf("") }
     var autoSuggest by remember { mutableStateOf(false) }
+    var savedSessions by remember { mutableStateOf(WorkspaceSessionStore.load(context, "interview")) }
+    var showHistory by remember { mutableStateOf(false) }
     val autoSuggestState by rememberUpdatedState(autoSuggest)
     val scope = rememberCoroutineScope()
     DisposableEffect(audio) { onDispose { audio.destroy() } }
@@ -57,7 +61,11 @@ fun InterviewModeScreen(onBack: () -> Unit) {
             answer = ""
             val prompt = "INTERVIEW MODE. Write a natural, concise, truthful first-person answer. Use the saved CV as source of truth. Never invent employment, qualifications, skills, achievements, dates or employers. If information is missing, say so. Job description: $jobDescription\nInterview question: $questionText"
             val result = AskScreenApp.instance.repository.askScreenAi(prompt, QueryType.VOICE)
-            result.onSuccess { answer = it }.onFailure { error = it.message ?: "Could not generate answer." }
+            result.onSuccess {
+                answer = it
+                WorkspaceSessionStore.save(context, "interview", questionText, questionText, it)
+                savedSessions = WorkspaceSessionStore.load(context, "interview")
+            }.onFailure { error = it.message ?: "Could not generate answer." }
             busy = false
         }
     }
@@ -88,6 +96,7 @@ fun InterviewModeScreen(onBack: () -> Unit) {
                 Text("INTERVIEW MODE", color = ElectricCyan, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                 Text("Klevi-inspired interview assistant", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
             }
+            TextButton(onClick = { savedSessions = WorkspaceSessionStore.load(context, "interview"); showHistory = true }) { Text("History") }
         }
         Text("Listen to interview questions or type them. Suggested answers use your saved CV when relevant and must not invent qualifications or experience.", color = Slate300, fontSize = 13.sp)
         Card(colors = CardDefaults.cardColors(containerColor = Slate900)) {
@@ -130,5 +139,29 @@ fun InterviewModeScreen(onBack: () -> Unit) {
             }
         }
         Text("Automatic suggestions use simple question-phrase detection and may need review. Speech recognition uses the phone microphone and available on-device language support; it does not claim to capture internal audio from every other app.", color = Slate600, fontSize = 11.sp)
+    }
+    if (showHistory) {
+        AlertDialog(
+            onDismissRequest = { showHistory = false },
+            title = { Text("Interview history") },
+            text = {
+                Column(Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState())) {
+                    if (savedSessions.isEmpty()) Text("No saved interview sessions yet.")
+                    savedSessions.forEach { session ->
+                        TextButton(onClick = {
+                            question = session.primaryText
+                            answer = session.secondaryText
+                            showHistory = false
+                        }, modifier = Modifier.fillMaxWidth()) {
+                            Column(Modifier.fillMaxWidth()) {
+                                Text(session.title, maxLines = 2)
+                                Text(java.text.DateFormat.getDateTimeInstance().format(java.util.Date(session.createdAt)), style = MaterialTheme.typography.labelSmall, color = Slate400)
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { showHistory = false }) { Text("Close") } }
+        )
     }
 }
