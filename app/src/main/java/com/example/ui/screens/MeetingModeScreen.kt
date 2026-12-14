@@ -19,6 +19,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -57,6 +58,7 @@ fun MeetingModeScreen(onBack: () -> Unit) {
     var attachmentNames by remember { mutableStateOf<List<String>>(emptyList()) }
     var savedSessions by remember { mutableStateOf(WorkspaceSessionStore.load(context, "meeting")) }
     var showHistory by remember { mutableStateOf(false) }
+    var historySearch by remember { mutableStateOf("") }
     val scope = rememberCoroutineScope()
     DisposableEffect(audio) { onDispose { audio.destroy() } }
 
@@ -174,18 +176,28 @@ fun MeetingModeScreen(onBack: () -> Unit) {
             onDismissRequest = { showHistory = false },
             title = { Text("Meeting history") },
             text = {
-                Column(Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState())) {
-                    if (savedSessions.isEmpty()) Text("No saved meeting sessions yet.")
-                    savedSessions.forEach { session ->
-                        TextButton(onClick = {
-                            transcript = session.primaryText
-                            output = session.secondaryText
-                            outputKind = session.title
-                            showHistory = false
-                        }, modifier = Modifier.fillMaxWidth()) {
-                            Column(Modifier.fillMaxWidth()) {
-                                Text(session.title, maxLines = 1)
-                                Text(java.text.DateFormat.getDateTimeInstance().format(java.util.Date(session.createdAt)), style = MaterialTheme.typography.labelSmall, color = Slate400)
+                Column(Modifier.heightIn(max = 420.dp)) {
+                    OutlinedTextField(historySearch, { historySearch = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Search saved meetings") }, singleLine = true)
+                    Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
+                        val filtered = savedSessions.filter { it.title.contains(historySearch, true) || it.primaryText.contains(historySearch, true) || it.secondaryText.contains(historySearch, true) }
+                        if (filtered.isEmpty()) Text(if (savedSessions.isEmpty()) "No saved meeting sessions yet." else "No matching sessions.")
+                        filtered.forEach { session ->
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                TextButton(onClick = {
+                                    transcript = session.primaryText
+                                    output = session.secondaryText
+                                    outputKind = session.title
+                                    showHistory = false
+                                }, modifier = Modifier.weight(1f)) {
+                                    Column(Modifier.fillMaxWidth()) {
+                                        Text(session.title, maxLines = 1)
+                                        Text(java.text.DateFormat.getDateTimeInstance().format(java.util.Date(session.createdAt)), style = MaterialTheme.typography.labelSmall, color = Slate400)
+                                    }
+                                }
+                                IconButton(onClick = {
+                                    WorkspaceSessionStore.delete(context, "meeting", session.id)
+                                    savedSessions = WorkspaceSessionStore.load(context, "meeting")
+                                }) { Icon(Icons.Default.Delete, "Delete saved meeting", tint = Slate400) }
                             }
                         }
                     }
