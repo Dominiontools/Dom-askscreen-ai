@@ -632,7 +632,11 @@ class AskScreenOverlayService : Service() {
                         startVoiceInput()
                     },
                     onStopVoiceInput = {
-                        finishListeningSession()
+                        if (listeningSessionType == QueryType.TRANSCRIPTION) {
+                            finishTranscriptionSession()
+                        } else {
+                            finishListeningSession()
+                        }
                     },
                     onActionClick = { action ->
                         handleQuickChipAction(action)
@@ -1163,9 +1167,10 @@ Instructions:
     fun startTranscribeAudioAction() {
         if (!enableMicrophoneForegroundType()) return
         serviceScope.launch {
+            beginListeningSession(QueryType.TRANSCRIPTION)
             bubbleState.value = BubbleState.LISTENING_AUDIO
             showAnswerWindow()
-            liveCaptions.value = "Transcribing speech only — no AI answers..."
+            liveCaptions.value = "Transcribing speech offline — no AI answers. Tap the microphone to finish."
             audioCaptureManager.startContinuousListening(
                 languageTag = prefs.audioLanguageTag,
                 onFatalError = { message ->
@@ -1174,40 +1179,66 @@ Instructions:
                 }
             ) { transcript ->
                 serviceScope.launch {
-                    if (transcript.isBlank() || !shouldProcessAudioTranscript(transcript)) return@launch
-                    if (!audioAnswerMutex.tryLock()) return@launch
-                    try {
-                        val usageResult = repository.recordTranscriptionUse()
-                        usageResult.onSuccess {
-                            sessionMessages.value = sessionMessages.value + ChatMessage(
-                                role = "user",
-                                text = "📝 Transcript: $transcript",
-                                queryType = QueryType.TRANSCRIPTION
-                            )
-                            liveCaptions.value = "Transcript added. Listening for more speech..."
-                            bubbleState.value = if (audioCaptureManager.isContinuousListening) {
-                                BubbleState.LISTENING_AUDIO
-                            } else {
-                                BubbleState.IDLE
-                            }
-                        }.onFailure { error ->
-                            audioCaptureManager.stopListening()
-                            disableMicrophoneForegroundType()
-                            val message = error.message.orEmpty()
-                            liveCaptions.value = when {
-                                message.startsWith("SUBSCRIPTION_REQUIRED") ->
-                                    "Your free transcription uses are finished. The subscription page is opening; choose DOM AI Core in Account to continue."
-                                message.startsWith("SIGN_IN_REQUIRED") ->
-                                    "Please sign in to continue transcription."
-                                else -> "Transcription could not be verified. Please check your connection and try again."
-                            }
-                            bubbleState.value = BubbleState.ERROR
-                            Toast.makeText(this@AskScreenOverlayService, liveCaptions.value, Toast.LENGTH_LONG).show()
-                        }
-                    } finally {
-                        audioAnswerMutex.unlock()
-                    }
+                    collectListeningSegment(transcript, QueryType.TRANSCRIPTION)
                 }
+            }
+        }
+    }
+
+    /**
+     * Finalize one offline transcription session and reserve its allowance once.
+     * Recognition fragments are accumulated locally; they do not trigger a server
+     * request or consume a transcription use individually.
+     */
+    private fun finishTranscriptionSession() {
+        if (listeningSessionFinalizing) return
+        if (listeningSessionType != QueryType.TRANSCRIPTION) {
+            audioCaptureManager.stopListening()
+            disableMicrophoneForegroundType()
+            bubbleState.value = BubbleState.IDLE
+            return
+        }
+        listeningSessionFinalizing = true
+        audioCaptureManager.stopContinuousListeningAndFlush()
+        disableMicrophoneForegroundType()
+        liveCaptions.value = "Finishing offline transcription..."
+        bubbleState.value = BubbleState.PROCESSING_AI
+        serviceScope.launch {
+            // Allow the active on-device recognizer request to deliver its final result.
+            delay(1600)
+            val transcript = listeningSessionSegments.joinToString(" ").trim()
+            listeningSessionType = null
+            listeningSessionSegments.clear()
+            try {
+                if (transcript.isBlank()) {
+                    liveCaptions.value = "No speech was captured. No transcription use was consumed."
+                    bubbleState.value = BubbleState.ERROR
+                    return@launch
+                }
+                val usageResult = repository.recordTranscriptionUse()
+                usageResult.onSuccess {
+                    sessionMessages.value = sessionMessages.value + ChatMessage(
+                        role = "user",
+                        text = "📝 Transcript:\n$transcript",
+                        queryType = QueryType.TRANSCRIPTION
+                    )
+                    val wordCount = transcript.split(Regex("\\s+")).count { it.isNotBlank() }
+                    liveCaptions.value = "Transcription complete. Captured " + wordCount + " words."
+                    bubbleState.value = BubbleState.IDLE
+                }.onFailure { error ->
+                    val message = error.message.orEmpty()
+                    liveCaptions.value = when {
+                        message.startsWith("SUBSCRIPTION_REQUIRED") ->
+                            "Your transcription allowance is finished. The subscription page is opening; choose DOM AI Core in Account to continue."
+                        message.startsWith("SIGN_IN_REQUIRED") ->
+                            "Please sign in to verify your transcription allowance."
+                        else -> "The offline transcript was captured, but its allowance could not be verified. Check your connection and try again."
+                    }
+                    bubbleState.value = BubbleState.ERROR
+                    Toast.makeText(this@AskScreenOverlayService, liveCaptions.value, Toast.LENGTH_LONG).show()
+                }
+            } finally {
+                listeningSessionFinalizing = false
             }
         }
     }
