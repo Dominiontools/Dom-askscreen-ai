@@ -57,6 +57,7 @@ fun MeetingModeScreen(onBack: () -> Unit) {
     var error by remember { mutableStateOf("") }
     var attachedFiles by remember { mutableStateOf<List<MediaItem>>(emptyList()) }
     var attachmentNames by remember { mutableStateOf<List<String>>(emptyList()) }
+    var attachmentPaths by remember { mutableStateOf<List<String>>(emptyList()) }
     var archivedAttachmentNames by remember { mutableStateOf<List<String>>(emptyList()) }
     var savedSessions by remember { mutableStateOf(WorkspaceSessionStore.load(context, "meeting")) }
     var showHistory by remember { mutableStateOf(false) }
@@ -81,12 +82,19 @@ fun MeetingModeScreen(onBack: () -> Unit) {
                         val name = context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
                             if (cursor.moveToFirst()) cursor.getString(0) else null
                         } ?: uri.lastPathSegment ?: "meeting-attachment"
-                        MediaItem(mimeType = mime, base64Data = Base64.encodeToString(bytes, Base64.NO_WRAP), fileName = name) to name
+                        val attachmentDir = java.io.File(context.filesDir, "meeting_attachments")
+                        if (!attachmentDir.exists() && !attachmentDir.mkdirs()) {
+                            throw IllegalStateException("Could not save this attachment on the device.")
+                        }
+                        val storedFile = java.io.File(attachmentDir, java.util.UUID.randomUUID().toString() + ".bin")
+                        storedFile.writeBytes(bytes)
+                        Triple(MediaItem(mimeType = mime, base64Data = Base64.encodeToString(bytes, Base64.NO_WRAP), fileName = name), name, storedFile.absolutePath)
                     }
                     if (attachedFiles.size >= 5) error = "You can attach up to 5 files to one meeting."
                     else {
                         attachedFiles = attachedFiles + item.first
                         attachmentNames = attachmentNames + item.second
+                        attachmentPaths = attachmentPaths + item.third
                         error = ""
                     }
                 } catch (e: Exception) {
@@ -115,7 +123,9 @@ fun MeetingModeScreen(onBack: () -> Unit) {
             result.onSuccess {
                 output = it
                 activeSessionId = WorkspaceSessionStore.save(
-                    context, "meeting", outputKind, transcript, it, attachmentNames.joinToString("\n")
+                    context, "meeting", outputKind, transcript, it,
+                    attachmentNames.joinToString("\n"),
+                    attachmentPaths = attachmentPaths.joinToString("\n")
                 )
                 savedSessions = WorkspaceSessionStore.load(context, "meeting")
             }.onFailure { error = it.message ?: "Could not process meeting." }
@@ -150,15 +160,17 @@ fun MeetingModeScreen(onBack: () -> Unit) {
             Text(attachedFiles.size.toString() + "/5 attached", color = Slate400, fontSize = 11.sp)
         }
         if (archivedAttachmentNames.isNotEmpty()) {
-            Text("Previously attached files (names only — reattach them to include their contents):", color = Slate400, fontSize = 11.sp)
+            Text("Previously saved attachment names (their files are not available on this device):", color = Slate400, fontSize = 11.sp)
             archivedAttachmentNames.forEach { name -> Text("• $name", color = Slate300, fontSize = 12.sp) }
         }
         attachmentNames.forEachIndexed { index, name ->
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(name, color = Slate300, fontSize = 12.sp, modifier = Modifier.weight(1f), maxLines = 1)
                 IconButton(onClick = {
+                    attachmentPaths.getOrNull(index)?.let { storedPath -> runCatching { java.io.File(storedPath).delete() } }
                     attachedFiles = attachedFiles.filterIndexed { i, _ -> i != index }
                     attachmentNames = attachmentNames.filterIndexed { i, _ -> i != index }
+                    attachmentPaths = attachmentPaths.filterIndexed { i, _ -> i != index }
                 }) { Icon(Icons.Default.Close, "Remove attachment", tint = Slate400) }
             }
         }
@@ -196,10 +208,36 @@ fun MeetingModeScreen(onBack: () -> Unit) {
                                     output = session.secondaryText
                                     outputKind = session.title
                                     activeSessionId = session.id
-                                    archivedAttachmentNames = session.attachmentNames.lines().filter { it.isNotBlank() }
-                                    attachmentNames = emptyList()
+                                    archivedAttachmentNames = emptyList()
+                                    attachmentNames = session.attachmentNames.lines().filter { it.isNotBlank() }
+                                    attachmentPaths = session.attachmentPaths.lines().filter { it.isNotBlank() }
                                     attachedFiles = emptyList()
                                     showHistory = false
+                                    scope.launch {
+                                        val restored = withContext(Dispatchers.IO) {
+                                            attachmentPaths.mapNotNull { storedPath ->
+                                                runCatching {
+                                                    val file = java.io.File(storedPath)
+                                                    if (!file.isFile) return@runCatching null
+                                                    val bytes = file.readBytes()
+                                                    val mime = when (file.extension.lowercase()) {
+                                                        "pdf" -> "application/pdf"
+                                                        "txt" -> "text/plain"
+                                                        else -> "application/octet-stream"
+                                                    }
+                                                    MediaItem(mimeType = mime, base64Data = Base64.encodeToString(bytes, Base64.NO_WRAP), fileName = file.name)
+                                                }.getOrNull()
+                                            }
+                                        }
+                                        attachedFiles = restored
+                                        if (restored.isEmpty() && attachmentNames.isNotEmpty()) {
+                                            archivedAttachmentNames = attachmentNames
+                                            attachmentNames = emptyList()
+                                            attachmentPaths = emptyList()
+                                        } else if (restored.size != attachmentNames.size) {
+                                            error = "Some saved attachments could not be restored. Please reattach missing files."
+                                        }
+                                    }
                                 }, modifier = Modifier.weight(1f)) {
                                     Column(Modifier.fillMaxWidth()) {
                                         Text(session.title, maxLines = 1)
