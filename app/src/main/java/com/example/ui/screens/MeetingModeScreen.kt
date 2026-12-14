@@ -51,6 +51,7 @@ fun MeetingModeScreen(onBack: () -> Unit) {
     val listening by audio.isListening.collectAsState()
     var transcript by remember { mutableStateOf("") }
     var output by remember { mutableStateOf("") }
+    var activeSessionId by remember { mutableStateOf<String?>(null) }
     var outputKind by remember { mutableStateOf("Meeting notes") }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf("") }
@@ -103,7 +104,7 @@ fun MeetingModeScreen(onBack: () -> Unit) {
     }
     fun generate(kind: String) {
         scope.launch {
-            busy = true; error = ""; output = ""; outputKind = kind
+            busy = true; error = ""; output = ""; outputKind = kind; activeSessionId = null
             val instruction = when (kind) {
                 "Decisions & actions" -> "Extract only explicit decisions, action items, owners and deadlines. Mark missing owners or dates as Not stated."
                 "Follow-up email" -> "Draft a professional follow-up email based only on this transcript and attached meeting materials. Do not invent attendees, promises, dates or decisions."
@@ -113,7 +114,9 @@ fun MeetingModeScreen(onBack: () -> Unit) {
             val result = AskScreenApp.instance.repository.askScreenAi(prompt, QueryType.TRANSCRIPTION, files = attachedFiles)
             result.onSuccess {
                 output = it
-                WorkspaceSessionStore.save(context, "meeting", outputKind, transcript, it, attachmentNames.joinToString("\n"))
+                activeSessionId = WorkspaceSessionStore.save(
+                    context, "meeting", outputKind, transcript, it, attachmentNames.joinToString("\n")
+                )
                 savedSessions = WorkspaceSessionStore.load(context, "meeting")
             }.onFailure { error = it.message ?: "Could not process meeting." }
             busy = false
@@ -192,6 +195,7 @@ fun MeetingModeScreen(onBack: () -> Unit) {
                                     transcript = session.primaryText
                                     output = session.secondaryText
                                     outputKind = session.title
+                                    activeSessionId = session.id
                                     archivedAttachmentNames = session.attachmentNames.lines().filter { it.isNotBlank() }
                                     attachmentNames = emptyList()
                                     attachedFiles = emptyList()
