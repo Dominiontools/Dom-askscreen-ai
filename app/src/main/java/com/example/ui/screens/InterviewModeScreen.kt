@@ -77,7 +77,7 @@ fun InterviewModeScreen(onBack: () -> Unit) {
     fun handleHeardText(heard: String) {
         if (heard.isBlank()) return
         question = listOf(question, heard).filter { it.isNotBlank() }.joinToString(" ")
-        val questionLike = Regex("(?i)\\b(tell me|introduce|yourself|your name|why|what|how|describe|can you|do you|would you|where|when|which|who|have you|are you|explain)\\b|\\?")
+        val questionLike = Regex("(?i)\\b(tell me|tell us|walk me through|introduce|yourself|your name|your background|your experience|why|what|how|describe|can you|do you|would you|where|when|which|who|have you|are you|explain)\\b|\\?")
             .containsMatchIn(heard)
         if (autoSuggestState && questionLike) generateAnswer(heard)
     }
