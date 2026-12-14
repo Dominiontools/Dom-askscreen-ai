@@ -664,9 +664,10 @@ async function transcribeWithCloudflare(audio, deadline) {
     method: 'POST',
     headers: {
       Authorization: 'Bearer ' + token,
-      'Content-Type': audio.mimeType || 'application/octet-stream'
+      'Content-Type': 'application/json'
     },
-    body: Buffer.from(audio.data, 'base64'),
+    // Workers AI Whisper REST expects JSON with a base64-encoded `audio` field.
+    body: JSON.stringify({ audio: audio.data, task: 'transcribe' }),
     deadline
   }, remaining);
 
