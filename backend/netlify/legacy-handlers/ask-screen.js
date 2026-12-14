@@ -642,9 +642,84 @@ function wait(ms) {
   return new Promise(resolve => setTimeout(resolve, ms));
 }
 
+async function transcribeWithCloudflare(audio, deadline) {
+  const token = process.env.CLOUDFLARE_API_TOKEN || process.env.CLOUDFLARE_API_KEY;
+  const accountId = process.env.CLOUDFLARE_ACCOUNT_ID;
+  if (!token || !accountId) {
+    const error = new Error('Cloudflare audio transcription is not configured');
+    error.code = 'CLOUDFLARE_AUDIO_NOT_CONFIGURED';
+    throw error;
+  }
+
+  const url = 'https://api.cloudflare.com/client/v4/accounts/' +
+    encodeURIComponent(accountId) + '/ai/run/@cf/openai/whisper-large-v3-turbo';
+  const remaining = deadline - Date.now();
+  if (remaining <= 0) {
+    const error = new Error('Router deadline exceeded before audio transcription');
+    error.code = 'TIMEOUT';
+    throw error;
+  }
+
+  const { response: httpResponse, data } = await fetchJson(url, {
+    method: 'POST',
+    headers: {
+      Authorization: 'Bearer ' + token,
+      'Content-Type': audio.mimeType || 'application/octet-stream'
+    },
+    body: Buffer.from(audio.data, 'base64'),
+    deadline
+  }, remaining);
+
+  if (!httpResponse.ok) throw providerError(httpResponse.status, data, httpResponse.headers.get('retry-after'));
+  const transcript = data?.result?.text || data?.text || data?.result?.transcription || '';
+  if (typeof transcript !== 'string' || !transcript.trim()) {
+    const error = new Error('Cloudflare Whisper returned an empty transcript');
+    error.status = 502;
+    throw error;
+  }
+  return transcript.trim();
+}
+
 async function routeRequest(payload) {
-  let providers = getProviders(payload);
-  if (payload.preferredProvider) {
+  const deadline = Date.now() + ROUTER_DEADLINE_MS;
+  const failures = [];
+  let requestPayload = payload;
+
+  // Cloudflare Whisper converts uploaded audio to text first. The transcript is
+  // then sent through the normal Cloudflare text/vision route. If transcription
+  // fails, preserve the original audio and let Gemini handle it as the fallback.
+  if (payload.audio) {
+    const hasCloudflare = Boolean(
+      (process.env.CLOUDFLARE_API_TOKEN || process.env.CLOUDFLARE_API_KEY) &&
+      process.env.CLOUDFLARE_ACCOUNT_ID
+    );
+    if (hasCloudflare) {
+      try {
+        const transcript = await transcribeWithCloudflare(payload.audio, deadline);
+        requestPayload = {
+          ...payload,
+          audio: null,
+          prompt: payload.prompt + '\\n\\n[Transcript from the supplied audio — preserve the speaker’s words]:\\n' + transcript
+        };
+      } catch (error) {
+        failures.push({
+          provider: 'Cloudflare Whisper',
+          status: error.status || error.code || 'NETWORK_ERROR',
+          category: classifyProviderFailure(error),
+          phase: 'audio_transcription'
+        });
+        console.warn('[AskScreen Router] Cloudflare audio transcription failed; trying Gemini audio fallback', {
+          status: error.status || error.code || 'NETWORK_ERROR'
+        });
+      }
+    }
+  }
+
+  let providers = getProviders(requestPayload);
+  // Raw audio is only sent to Gemini when Cloudflare transcription could not
+  // produce a transcript. Never silently discard an audio attachment.
+  if (requestPayload.audio) providers = providers.filter(provider => provider.type === 'gemini');
+  if (requestPayload.preferredProvider) {
     const preferred = payload.preferredProvider.toLowerCase();
     const index = providers.findIndex(provider => provider.name.toLowerCase() === preferred);
     if (index >= 0) providers = [providers[index], ...providers.slice(0, index), ...providers.slice(index + 1)];
@@ -664,9 +739,6 @@ async function routeRequest(payload) {
     throw e;
   }
 
-  const deadline = Date.now() + ROUTER_DEADLINE_MS;
-  const failures = [];
-
   for (const provider of providers) {
     if (Date.now() >= deadline) break;
 
@@ -685,7 +757,7 @@ async function routeRequest(payload) {
       let attempt = 0;
       while (attempt <= MAX_PROVIDER_RETRIES && Date.now() < deadline) {
         try {
-          const result = await callProvider(provider, payload, keys[index], deadline);
+          const result = await callProvider(provider, requestPayload, keys[index], deadline);
           console.info('[AskScreen Router] Provider succeeded', {
             provider: provider.name,
             model: provider.model,
