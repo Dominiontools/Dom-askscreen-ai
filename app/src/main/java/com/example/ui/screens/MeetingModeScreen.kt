@@ -86,7 +86,7 @@ fun MeetingModeScreen(onBack: () -> Unit) {
                         if (!attachmentDir.exists() && !attachmentDir.mkdirs()) {
                             throw IllegalStateException("Could not save this attachment on the device.")
                         }
-                        val extension = name.substringAfterLast('.', "").takeIf { it.length in 1..8 }?.let { ".$it" }
+                        val extension = name.substringAfterLast('.', "").takeIf { it.matches(Regex("[A-Za-z0-9]{1,8}")) }?.let { ".$it" }
                             ?: when {
                                 mime == "application/pdf" -> ".pdf"
                                 mime == "text/plain" -> ".txt"
