@@ -60,9 +60,11 @@ enum class NavigationTab(val label: String, val icon: ImageVector) {
 
 class MainActivity : ComponentActivity() {
     private var currentSelectedTab = mutableStateOf(NavigationTab.HOME)
+    private var pendingWorkspace = mutableStateOf<String?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        pendingWorkspace.value = intent.getStringExtra("open_workspace")
         applyClassroomPrivacyFlag()
 
         com.example.util.configureAppCheck(this, intent)
@@ -77,6 +79,13 @@ class MainActivity : ComponentActivity() {
                 var showSupportScreen by remember { mutableStateOf(false) }
                 var showInterviewMode by remember { mutableStateOf(false) }
                 var showMeetingMode by remember { mutableStateOf(false) }
+                LaunchedEffect(pendingWorkspace.value) {
+                    when (pendingWorkspace.value) {
+                        "interview" -> { showMeetingMode = false; showInterviewMode = true }
+                        "meeting" -> { showInterviewMode = false; showMeetingMode = true }
+                    }
+                    pendingWorkspace.value = null
+                }
                 var availableUpdate by remember { mutableStateOf<Map<String, String>?>(null) }
                 var updateBusy by remember { mutableStateOf(false) }
                 var updateError by remember { mutableStateOf<String?>(null) }
@@ -206,6 +215,12 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        pendingWorkspace.value = intent.getStringExtra("open_workspace")
     }
 
     override fun onResume() {
