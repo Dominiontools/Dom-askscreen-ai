@@ -63,7 +63,7 @@ fun InterviewModeScreen(onBack: () -> Unit) {
             error = ""
             answer = ""
             activeSessionId = null
-            val prompt = "INTERVIEW MODE. Write a natural, concise, truthful first-person answer. Use the saved CV as source of truth. Never invent employment, qualifications, skills, achievements, dates or employers. If information is missing, say so. Job description: $jobDescription\nInterview question: $questionText"
+            val prompt = "INTERVIEW MODE. You are helping the USER answer as the interview candidate. Speak in the candidate's first person (I / my), never introduce yourself as an AI or assistant. For identity questions such as name, introduction, background, education, experience or skills, use the user's saved uploaded CV as the primary source of truth and use the exact name and facts written there. Give a direct, natural answer the candidate can say aloud. Never invent or assume personal details, employers, qualifications, dates, skills or achievements. If the CV does not contain the requested fact, do not guess; give a brief honest response or ask the candidate to provide it. Tailor only relevant facts to the job description. Job description: $jobDescription\nInterview question: $questionText"
             val result = AskScreenApp.instance.repository.askScreenAi(prompt, QueryType.VOICE)
             result.onSuccess {
                 answer = it
@@ -130,20 +130,37 @@ fun InterviewModeScreen(onBack: () -> Unit) {
                     Text(answer, color = Color.White, lineHeight = 21.sp)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedButton(onClick = { clipboard.setText(AnnotatedString(answer)); Toast.makeText(context, "Copied", Toast.LENGTH_SHORT).show() }) { Icon(Icons.Default.ContentCopy, null); Text("Copy") }
-                        TextButton(onClick = {
-                            scope.launch {
-                                busy = true
-                                val result = AskScreenApp.instance.repository.askScreenAi("Make this interview answer sound more natural without adding facts: " + answer, QueryType.TEXT)
-                                result.onSuccess {
-                                    answer = it
-                                    activeSessionId = WorkspaceSessionStore.save(
-                                        context, "interview", question, question, it, sessionId = activeSessionId
-                                    )
-                                    savedSessions = WorkspaceSessionStore.load(context, "interview")
-                                }.onFailure { error = it.message ?: "Could not revise answer." }
-                                busy = false
+                        OutlinedButton(onClick = { question = ""; answer = ""; activeSessionId = null }) { Text("Clear") }
+                    }
+                    val answerStyles = listOf(
+                        "Make natural" to "Rewrite the existing answer so it sounds natural, confident and conversational, as the candidate speaking. Keep the same facts and meaning. Do not add a greeting or commentary.",
+                        "Shorten" to "Shorten the existing answer while preserving its most relevant truthful facts. Keep it easy to say aloud.",
+                        "Match my CV" to "Revise the existing answer so every personal fact is supported by the user's saved CV. Remove unsupported claims; do not invent missing details.",
+                        "Normal" to "Rewrite the existing answer in clear, straightforward professional language. Keep it first-person and factually unchanged.",
+                        "Summary" to "Turn the existing answer into a very concise first-person summary that the candidate can say aloud. Keep only the key relevant facts."
+                    )
+                    answerStyles.chunked(3).forEach { styleRow ->
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            styleRow.forEach { (label, instruction) ->
+                                TextButton(onClick = {
+                                    val previousAnswer = answer
+                                    scope.launch {
+                                        busy = true
+                                        error = ""
+                                        val result = AskScreenApp.instance.repository.askScreenAi(
+                                            "Revise ONLY the answer below. Return only the replacement answer, with no headings or explanation. $instruction\n\nOriginal answer:\n$previousAnswer",
+                                            QueryType.TEXT
+                                        )
+                                        result.onSuccess {
+                                            answer = it
+                                            activeSessionId = WorkspaceSessionStore.save(context, "interview", question, question, it, sessionId = activeSessionId)
+                                            savedSessions = WorkspaceSessionStore.load(context, "interview")
+                                        }.onFailure { error = it.message ?: "Could not revise answer." }
+                                        busy = false
+                                    }
+                                }, enabled = !busy) { Text(label) }
                             }
-                        }, enabled = !busy) { Text("Make natural") }
+                        }
                     }
                 }
             }
