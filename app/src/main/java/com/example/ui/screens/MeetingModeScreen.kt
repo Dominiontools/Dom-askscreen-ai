@@ -105,6 +105,6 @@ fun MeetingModeScreen(onBack: () -> Unit) {
                 }
             }
         }
-        Text("The microphone is used for transcription. Internal playback capture depends on Android and the source app and is not guaranteed.", color = Slate500, fontSize = 11.sp)
+        Text("The microphone is used for transcription. Internal playback capture depends on Android and the source app and is not guaranteed.", color = Slate600, fontSize = 11.sp)
     }
 }
