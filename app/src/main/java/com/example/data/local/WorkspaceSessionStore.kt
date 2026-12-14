@@ -55,20 +55,30 @@ object WorkspaceSessionStore {
             .putString("sessions_$workspace", array.toString()).apply()
     }
 
-    fun save(context: Context, workspace: String, title: String, primaryText: String, secondaryText: String, attachmentNames: String = "") {
-        if (primaryText.isBlank() && secondaryText.isBlank()) return
+    fun save(
+        context: Context,
+        workspace: String,
+        title: String,
+        primaryText: String,
+        secondaryText: String,
+        attachmentNames: String = "",
+        sessionId: String? = null
+    ): String {
+        if (primaryText.isBlank() && secondaryText.isBlank()) return sessionId.orEmpty()
         val existing = load(context, workspace)
         val now = System.currentTimeMillis()
+        val previous = existing.firstOrNull { it.id == sessionId }
         val entry = WorkspaceSavedSession(
-            id = UUID.randomUUID().toString(),
+            id = sessionId ?: UUID.randomUUID().toString(),
             title = title.take(100).ifBlank { "Saved session" },
             primaryText = primaryText.take(120_000),
             secondaryText = secondaryText.take(120_000),
             attachmentNames = attachmentNames.take(2_000),
-            createdAt = now
+            createdAt = previous?.createdAt ?: now
         )
+        val updated = listOf(entry) + existing.filterNot { it.id == entry.id }
         val array = JSONArray()
-        (listOf(entry) + existing).take(30).forEach { session ->
+        updated.take(30).forEach { session ->
             array.put(JSONObject().apply {
                 put("id", session.id)
                 put("title", session.title)
@@ -80,5 +90,6 @@ object WorkspaceSessionStore {
         }
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
             .putString("sessions_$workspace", array.toString()).apply()
+        return entry.id
     }
 }
