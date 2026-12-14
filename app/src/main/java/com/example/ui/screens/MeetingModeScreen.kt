@@ -32,6 +32,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import com.example.AskScreenApp
+import com.example.data.local.WorkspaceSessionStore
 import com.example.data.model.MediaItem
 import com.example.data.model.QueryType
 import com.example.service.AudioCaptureManager
@@ -54,6 +55,8 @@ fun MeetingModeScreen(onBack: () -> Unit) {
     var error by remember { mutableStateOf("") }
     var attachedFiles by remember { mutableStateOf<List<MediaItem>>(emptyList()) }
     var attachmentNames by remember { mutableStateOf<List<String>>(emptyList()) }
+    var savedSessions by remember { mutableStateOf(WorkspaceSessionStore.load(context, "meeting")) }
+    var showHistory by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     DisposableEffect(audio) { onDispose { audio.destroy() } }
 
@@ -105,7 +108,11 @@ fun MeetingModeScreen(onBack: () -> Unit) {
             }
             val prompt = "MEETING MODE. $instruction\nDo not invent details. Treat attached files as meeting context, not as proof of anything absent from the materials. Transcript and notes:\n$transcript"
             val result = AskScreenApp.instance.repository.askScreenAi(prompt, QueryType.TRANSCRIPTION, files = attachedFiles)
-            result.onSuccess { output = it }.onFailure { error = it.message ?: "Could not process meeting." }
+            result.onSuccess {
+                output = it
+                WorkspaceSessionStore.save(context, "meeting", outputKind, transcript, it)
+                savedSessions = WorkspaceSessionStore.load(context, "meeting")
+            }.onFailure { error = it.message ?: "Could not process meeting." }
             busy = false
         }
     }
@@ -117,6 +124,7 @@ fun MeetingModeScreen(onBack: () -> Unit) {
                 Text("MEETING MODE", color = ElectricCyan, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                 Text("NoteMotion-inspired meeting assistant", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
             }
+            TextButton(onClick = { savedSessions = WorkspaceSessionStore.load(context, "meeting"); showHistory = true }) { Text("History") }
         }
         Text("Transcribe a meeting, attach supporting documents or screenshots, then create minutes, decisions, action items or a follow-up email.", color = Slate300, fontSize = 13.sp)
         Card(colors = CardDefaults.cardColors(containerColor = Slate900)) {
@@ -159,6 +167,31 @@ fun MeetingModeScreen(onBack: () -> Unit) {
                 }
             }
         }
-        Text("Saved meeting outputs appear in the app's searchable History when Permanent History is enabled. Microphone capture uses on-device speech recognition; internal playback capture depends on Android and the source app and is not guaranteed.", color = Slate600, fontSize = 11.sp)
+        Text("Saved meeting outputs are stored locally on this device. Microphone capture uses on-device speech recognition; internal playback capture depends on Android and the source app and is not guaranteed.", color = Slate600, fontSize = 11.sp)
+    }
+    if (showHistory) {
+        AlertDialog(
+            onDismissRequest = { showHistory = false },
+            title = { Text("Meeting history") },
+            text = {
+                Column(Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState())) {
+                    if (savedSessions.isEmpty()) Text("No saved meeting sessions yet.")
+                    savedSessions.forEach { session ->
+                        TextButton(onClick = {
+                            transcript = session.primaryText
+                            output = session.secondaryText
+                            outputKind = session.title
+                            showHistory = false
+                        }, modifier = Modifier.fillMaxWidth()) {
+                            Column(Modifier.fillMaxWidth()) {
+                                Text(session.title, maxLines = 1)
+                                Text(java.text.DateFormat.getDateTimeInstance().format(java.util.Date(session.createdAt)), style = MaterialTheme.typography.labelSmall, color = Slate400)
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { showHistory = false }) { Text("Close") } }
+        )
     }
 }
