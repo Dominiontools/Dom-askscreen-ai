@@ -50,6 +50,7 @@ import kotlinx.coroutines.launch
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun FloatingAnswerWindow(
+    title: String = "Dominion Ask AI",
     messages: List<ChatMessage>,
     bubbleState: BubbleState,
     liveCaptions: String,
@@ -163,7 +164,7 @@ fun FloatingAnswerWindow(
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
-                        text = "Dominion Ask AI",
+                        text = title,
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Bold,
                         color = Color.White
