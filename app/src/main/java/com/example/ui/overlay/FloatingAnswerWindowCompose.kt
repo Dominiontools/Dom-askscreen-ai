@@ -60,6 +60,7 @@ fun FloatingAnswerWindow(
     onResizeDelta: (dx: Float, dy: Float) -> Unit,
     onDragWindowDelta: (dx: Float, dy: Float) -> Unit,
     onClose: () -> Unit,
+    onSwitchWorkspace: (String) -> Unit,
     onMinimize: () -> Unit,
     onSendQuestion: (String) -> Unit,
     onStartVoiceInput: () -> Unit,
@@ -264,6 +265,45 @@ fun FloatingAnswerWindow(
                             modifier = Modifier.size(16.dp)
                         )
                     }
+                }
+            }
+
+            // WORKSPACE SWITCHER — keeps each mode's conversation separate.
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(Color(0xFF0B1220))
+                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                listOf(
+                    "Dominion Ask AI" to "GENERAL",
+                    "Interview Copilot" to "INTERVIEW",
+                    "Meeting Assistant" to "MEETING"
+                ).forEach { (workspace, key) ->
+                    val selected = title == workspace
+                    SuggestionChip(
+                        onClick = { if (!selected) onSwitchWorkspace(workspace) },
+                        label = {
+                            Text(
+                                when (key) {
+                                    "GENERAL" -> "Ask AI"
+                                    "INTERVIEW" -> "Interview"
+                                    else -> "Meeting"
+                                },
+                                fontSize = 10.sp,
+                                color = if (selected) Color(0xFF0F172A) else Color(0xFFE2E8F0)
+                            )
+                        },
+                        colors = SuggestionChipDefaults.suggestionChipColors(
+                            containerColor = if (selected) Color(0xFF38BDF8) else Color(0xFF1E293B)
+                        ),
+                        border = SuggestionChipDefaults.suggestionChipBorder(
+                            enabled = true,
+                            borderColor = if (selected) Color(0xFF38BDF8) else Color(0xFF334155)
+                        ),
+                        modifier = Modifier.height(26.dp)
+                    )
                 }
             }
 
