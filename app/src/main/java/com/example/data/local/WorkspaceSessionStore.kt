@@ -35,6 +35,23 @@ object WorkspaceSessionStore {
         }.getOrDefault(emptyList())
     }
 
+
+    fun delete(context: Context, workspace: String, sessionId: String) {
+        val remaining = load(context, workspace).filterNot { it.id == sessionId }
+        val array = JSONArray()
+        remaining.forEach { session ->
+            array.put(JSONObject().apply {
+                put("id", session.id)
+                put("title", session.title)
+                put("primaryText", session.primaryText)
+                put("secondaryText", session.secondaryText)
+                put("createdAt", session.createdAt)
+            })
+        }
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .putString("sessions_$workspace", array.toString()).apply()
+    }
+
     fun save(context: Context, workspace: String, title: String, primaryText: String, secondaryText: String) {
         if (primaryText.isBlank() && secondaryText.isBlank()) return
         val existing = load(context, workspace)
