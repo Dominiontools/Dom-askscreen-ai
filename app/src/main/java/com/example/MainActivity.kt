@@ -217,12 +217,6 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    override fun onNewIntent(intent: Intent) {
-        super.onNewIntent(intent)
-        setIntent(intent)
-        pendingWorkspace.value = intent.getStringExtra("open_workspace")
-    }
-
     override fun onResume() {
         super.onResume()
         applyClassroomPrivacyFlag()
@@ -360,6 +354,7 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        pendingWorkspace.value = intent.getStringExtra("open_workspace")
         if (intent.getBooleanExtra("open_subscription_checkout", false)) {
             currentSelectedTab.value = NavigationTab.ACCOUNT
         }
