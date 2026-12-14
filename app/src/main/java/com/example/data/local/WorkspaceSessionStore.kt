@@ -74,6 +74,7 @@ object WorkspaceSessionStore {
                 put("title", session.title)
                 put("primaryText", session.primaryText)
                 put("secondaryText", session.secondaryText)
+                put("attachmentNames", session.attachmentNames)
                 put("createdAt", session.createdAt)
             })
         }
