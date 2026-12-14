@@ -73,7 +73,10 @@ async function run() {
     if (String(url).includes('/ai/run/@cf/openai/whisper-large-v3-turbo')) {
       whisperCalls++;
       assert.equal(options.headers.Authorization, 'Bearer test-cloudflare-token');
-      assert.equal(options.headers['Content-Type'], 'audio/mpeg');
+      assert.equal(options.headers['Content-Type'], 'application/json');
+      const whisperBody = JSON.parse(options.body);
+      assert.equal(whisperBody.audio, audioOnlyPayload.audio.data);
+      assert.equal(whisperBody.task, 'transcribe');
       return new Response(JSON.stringify({ success: true, result: { text: 'What is the capital of France?' } }), {
         status: 200, headers: { 'Content-Type': 'application/json' }
       });
