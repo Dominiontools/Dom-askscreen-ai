@@ -44,17 +44,40 @@ fun InterviewModeScreen(onBack: () -> Unit) {
     var answer by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf("") }
+    var autoSuggest by remember { mutableStateOf(false) }
+    val autoSuggestState by rememberUpdatedState(autoSuggest)
     val scope = rememberCoroutineScope()
     DisposableEffect(audio) { onDispose { audio.destroy() } }
 
+    fun generateAnswer(questionText: String) {
+        if (questionText.isBlank() || busy) return
+        scope.launch {
+            busy = true
+            error = ""
+            answer = ""
+            val prompt = "INTERVIEW MODE. Write a natural, concise, truthful first-person answer. Use the saved CV as source of truth. Never invent employment, qualifications, skills, achievements, dates or employers. If information is missing, say so. Job description: $jobDescription\nInterview question: $questionText"
+            val result = AskScreenApp.instance.repository.askScreenAi(prompt, QueryType.VOICE)
+            result.onSuccess { answer = it }.onFailure { error = it.message ?: "Could not generate answer." }
+            busy = false
+        }
+    }
+
+    fun handleHeardText(heard: String) {
+        if (heard.isBlank()) return
+        question = listOf(question, heard).filter { it.isNotBlank() }.joinToString(" ")
+        val questionLike = Regex("(?i)\\b(tell me|why|what|how|describe|can you|do you|would you|where|when|which|who|have you|are you|explain)\\b|\\?")
+            .containsMatchIn(heard)
+        if (autoSuggestState && questionLike) generateAnswer(heard)
+    }
+
     val micPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted) audio.startContinuousListening(languageTag = prefs.audioLanguageTag, onFatalError = { error = it }, onResult = { heard -> question = listOf(question, heard).filter { it.isNotBlank() }.joinToString(" ") })
+        if (granted) audio.startContinuousListening(languageTag = prefs.audioLanguageTag, onFatalError = { error = it }, onResult = { heard -> handleHeardText(heard) })
         else error = "Microphone permission is required."
     }
     fun startListening() {
         if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
             error = ""
-            audio.startContinuousListening(languageTag = prefs.audioLanguageTag, onFatalError = { error = it }, onResult = { heard -> question = listOf(question, heard).filter { it.isNotBlank() }.joinToString(" ") })
+            audio.startContinuousListening(languageTag = prefs.audioLanguageTag, onFatalError = { error = it }, onResult = { heard -> handleHeardText(heard) })
         } else micPermission.launch(Manifest.permission.RECORD_AUDIO)
     }
 
@@ -74,19 +97,18 @@ fun InterviewModeScreen(onBack: () -> Unit) {
                     Button(onClick = { startListening() }, enabled = !listening) { Icon(Icons.Default.Mic, null); Text("Start listening") }
                     OutlinedButton(onClick = { audio.stopContinuousListeningAndFlush() }, enabled = listening) { Icon(Icons.Default.Stop, null); Text("Stop") }
                 }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Suggest answers automatically", color = Color.White, fontWeight = FontWeight.Medium)
+                        Text("When a spoken segment sounds like an interview question.", color = Slate400, fontSize = 11.sp)
+                    }
+                    Switch(checked = autoSuggest, onCheckedChange = { autoSuggest = it })
+                }
             }
         }
         OutlinedTextField(question, { question = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Interview question") }, minLines = 3)
         OutlinedTextField(jobDescription, { jobDescription = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Job description (optional)") }, minLines = 2)
-        Button(onClick = {
-            scope.launch {
-                busy = true; error = ""; answer = ""
-                val prompt = "INTERVIEW MODE. Write a natural, concise, truthful first-person answer. Use the saved CV as source of truth. Never invent employment, qualifications, skills, achievements, dates or employers. If information is missing, say so. Job description: " + jobDescription + "\nInterview question: " + question
-                val result = AskScreenApp.instance.repository.askScreenAi(prompt, QueryType.VOICE)
-                result.onSuccess { answer = it }.onFailure { error = it.message ?: "Could not generate answer." }
-                busy = false
-            }
-        }, enabled = question.isNotBlank() && !busy, modifier = Modifier.fillMaxWidth()) { Text(if (busy) "Preparing answer…" else "Generate interview answer") }
+        Button(onClick = { generateAnswer(question) }, enabled = question.isNotBlank() && !busy, modifier = Modifier.fillMaxWidth()) { Text(if (busy) "Preparing answer…" else "Generate interview answer") }
         if (error.isNotBlank()) Text(error, color = MaterialTheme.colorScheme.error)
         if (answer.isNotBlank()) {
             Card(colors = CardDefaults.cardColors(containerColor = Slate900)) {
@@ -107,6 +129,6 @@ fun InterviewModeScreen(onBack: () -> Unit) {
                 }
             }
         }
-        Text("This uses the phone microphone and available on-device speech recognition. It does not claim to capture internal audio from every other app.", color = Slate600, fontSize = 11.sp)
+        Text("Automatic suggestions use simple question-phrase detection and may need review. Speech recognition uses the phone microphone and available on-device language support; it does not claim to capture internal audio from every other app.", color = Slate600, fontSize = 11.sp)
     }
 }
