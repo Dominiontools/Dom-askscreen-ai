@@ -27,6 +27,8 @@ fun FloatingQuickActionMenu(
     onTranscribeAudio: () -> Unit,
     onReadAndListen: () -> Unit,
     onSelectRegion: () -> Unit,
+    onOpenInterviewCopilot: () -> Unit,
+    onOpenMeetingAssistant: () -> Unit,
     onOpenMainApp: () -> Unit,
     onHideBubble: () -> Unit,
     onStopAssistant: () -> Unit,
@@ -101,6 +103,20 @@ fun FloatingQuickActionMenu(
                 subtitle = "Crop specific question",
                 iconTint = Color(0xFF34D399),
                 onClick = onSelectRegion
+            )
+            MenuItem(
+                icon = Icons.Default.RecordVoiceOver,
+                title = "Interview Copilot",
+                subtitle = "Open interview workspace",
+                iconTint = Color(0xFF38BDF8),
+                onClick = onOpenInterviewCopilot
+            )
+            MenuItem(
+                icon = Icons.Default.Groups,
+                title = "Meeting Assistant",
+                subtitle = "Open meeting workspace",
+                iconTint = Color(0xFF34D399),
+                onClick = onOpenMeetingAssistant
             )
             MenuItem(
                 icon = Icons.Default.Home,
