@@ -403,6 +403,14 @@ class AskScreenOverlayService : Service() {
                         hideQuickActionMenu()
                         startSelectRegionAction()
                     },
+                    onOpenInterviewCopilot = {
+                        hideQuickActionMenu()
+                        openWorkspaceInApp("interview")
+                    },
+                    onOpenMeetingAssistant = {
+                        hideQuickActionMenu()
+                        openWorkspaceInApp("meeting")
+                    },
                     onOpenMainApp = {
                         hideQuickActionMenu()
                         val intent = Intent(this@AskScreenOverlayService, MainActivity::class.java).apply {
@@ -432,6 +440,15 @@ class AskScreenOverlayService : Service() {
         } catch (e: Exception) {
             Log.e("AskScreenOverlayService", "Failed to add quick menu", e)
         }
+    }
+
+    /** Open an existing full workspace from the floating assistant menu. */
+    private fun openWorkspaceInApp(workspace: String) {
+        val intent = Intent(this, MainActivity::class.java).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            putExtra("open_workspace", workspace)
+        }
+        startActivity(intent)
     }
 
     private fun hideQuickActionMenu() {
