@@ -107,6 +107,6 @@ fun InterviewModeScreen(onBack: () -> Unit) {
                 }
             }
         }
-        Text("This uses the phone microphone and available on-device speech recognition. It does not claim to capture internal audio from every other app.", color = Slate500, fontSize = 11.sp)
+        Text("This uses the phone microphone and available on-device speech recognition. It does not claim to capture internal audio from every other app.", color = Slate600, fontSize = 11.sp)
     }
 }
