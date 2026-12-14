@@ -48,7 +48,7 @@ async function run() {
     assert.equal(imageProviders[0].model, '@cf/mistralai/mistral-small-3.1-24b-instruct');
     assert.equal(imageProviders[2].model, 'qwen/qwen3.8-27b');
     const textProviders = _test.getProviders({ images: [], files: [], audio: null });
-    assert.deepEqual(textProviders.map(p => p.name), ['Groq', 'Cloudflare', 'Gemini']);
+    assert.deepEqual(textProviders.map(p => p.name), ['Cloudflare', 'Gemini', 'Groq']);
     assert.equal(textProviders[0].model, '@cf/mistralai/mistral-small-3.1-24b-instruct');
     assert.equal(textProviders[2].model, 'qwen/qwen3.8-27b');
     const pdfProviders = _test.getProviders({ images: [], files: [{ mimeType: 'application/pdf', data: 'cGRm' }], audio: null });
