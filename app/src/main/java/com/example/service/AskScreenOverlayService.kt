@@ -136,6 +136,7 @@ class AskScreenOverlayService : Service() {
     private val sessionMessages = MutableStateFlow<List<ChatMessage>>(emptyList())
     private val liveCaptions = MutableStateFlow("")
     private val currentPreset = MutableStateFlow(WindowSizePreset.MEDIUM)
+    private val floatingWorkspaceTitle = MutableStateFlow("Dominion Ask AI")
     private var isBubbleVisible = true
     private var isAnswerWindowVisible = false
     private var answerWindowWasVisibleBeforeInvisible = false
@@ -405,7 +406,8 @@ class AskScreenOverlayService : Service() {
                     },
                     onOpenInterviewCopilot = {
                         hideQuickActionMenu()
-                        liveCaptions.value = "Interview Copilot floating panel. Type a question or use the microphone; answers use your saved CV when relevant."
+                        floatingWorkspaceTitle.value = "Interview Copilot"
+                        liveCaptions.value = "Interview Copilot: ask an interview question or use the microphone. Your saved CV is included when relevant."
                         showAnswerWindow()
                     },
                     onOpenMeetingAssistant = {
@@ -513,8 +515,10 @@ class AskScreenOverlayService : Service() {
                 val captions by liveCaptions.collectAsState()
                 val isSpeaking by ttsManager.isSpeaking.collectAsState()
                 val presetState by currentPreset.collectAsState()
+                val workspaceTitle by floatingWorkspaceTitle.collectAsState()
 
                 FloatingAnswerWindow(
+                    title = workspaceTitle,
                     messages = msgs,
                     bubbleState = bState,
                     liveCaptions = captions,
