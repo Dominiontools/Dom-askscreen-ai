@@ -1474,6 +1474,10 @@ Instructions:
     }
 
     override fun onDestroy() {
+        // Flush the active workspace before the service scope is cancelled.
+        if (::prefs.isInitialized) {
+            prefs.saveWorkspaceHistory(activeFloatingWorkspaceKey, serializeWorkspaceMessages(sessionMessages.value))
+        }
         super.onDestroy()
         instance = null
         stopAutoMonitor()
