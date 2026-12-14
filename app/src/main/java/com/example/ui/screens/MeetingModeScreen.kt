@@ -112,7 +112,7 @@ fun MeetingModeScreen(onBack: () -> Unit) {
             val result = AskScreenApp.instance.repository.askScreenAi(prompt, QueryType.TRANSCRIPTION, files = attachedFiles)
             result.onSuccess {
                 output = it
-                WorkspaceSessionStore.save(context, "meeting", outputKind, transcript, it)
+                WorkspaceSessionStore.save(context, "meeting", outputKind, transcript, it, attachmentNames.joinToString("\n"))
                 savedSessions = WorkspaceSessionStore.load(context, "meeting")
             }.onFailure { error = it.message ?: "Could not process meeting." }
             busy = false
@@ -187,6 +187,8 @@ fun MeetingModeScreen(onBack: () -> Unit) {
                                     transcript = session.primaryText
                                     output = session.secondaryText
                                     outputKind = session.title
+                                    attachmentNames = session.attachmentNames.lines().filter { it.isNotBlank() }
+                                    attachedFiles = emptyList()
                                     showHistory = false
                                 }, modifier = Modifier.weight(1f)) {
                                     Column(Modifier.fillMaxWidth()) {
