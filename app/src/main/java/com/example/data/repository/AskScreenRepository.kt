@@ -325,7 +325,21 @@ class AskScreenRepository(private val context: Context) {
                         ?: errorJson.optLong("retryAfterSeconds", 60L)
                     throw Exception("RATE_LIMITED:${retryAfter.coerceAtLeast(1)}")
                 }
-                val diagnostic = if (requestId.isNotBlank()) " (Request ID: $requestId)" else ""
+                val providerFailures = errorJson.optJSONArray("providerFailures")
+                val providerDiagnostic = if (providerFailures != null && providerFailures.length() > 0) {
+                    (0 until providerFailures.length()).mapNotNull { index ->
+                        providerFailures.optJSONObject(index)?.let { failure ->
+                            val provider = failure.optString("provider").ifBlank { "Provider" }
+                            val status = failure.optString("status").ifBlank { "unknown error" }
+                            val category = failure.optString("category")
+                            provider + ": " + status + if (category.isNotBlank()) " (" + category + ")" else ""
+                        }
+                    }.distinct().joinToString("; ").take(500)
+                } else ""
+                val diagnostic = buildString {
+                    if (requestId.isNotBlank()) append(" Request ID: ").append(requestId).append(".")
+                    if (providerDiagnostic.isNotBlank()) append(" Provider attempts: ").append(providerDiagnostic).append(".")
+                }
                 throw Exception(
                     "Backend error (${response.code}): " +
                         serverMsg.ifBlank { "The server could not complete the request." } + diagnostic
