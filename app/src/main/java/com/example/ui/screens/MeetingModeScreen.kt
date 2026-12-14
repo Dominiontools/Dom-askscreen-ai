@@ -56,6 +56,7 @@ fun MeetingModeScreen(onBack: () -> Unit) {
     var error by remember { mutableStateOf("") }
     var attachedFiles by remember { mutableStateOf<List<MediaItem>>(emptyList()) }
     var attachmentNames by remember { mutableStateOf<List<String>>(emptyList()) }
+    var archivedAttachmentNames by remember { mutableStateOf<List<String>>(emptyList()) }
     var savedSessions by remember { mutableStateOf(WorkspaceSessionStore.load(context, "meeting")) }
     var showHistory by remember { mutableStateOf(false) }
     var historySearch by remember { mutableStateOf("") }
@@ -145,6 +146,10 @@ fun MeetingModeScreen(onBack: () -> Unit) {
             }
             Text(attachedFiles.size.toString() + "/5 attached", color = Slate400, fontSize = 11.sp)
         }
+        if (archivedAttachmentNames.isNotEmpty()) {
+            Text("Previously attached files (names only — reattach them to include their contents):", color = Slate400, fontSize = 11.sp)
+            archivedAttachmentNames.forEach { name -> Text("• $name", color = Slate300, fontSize = 12.sp) }
+        }
         attachmentNames.forEachIndexed { index, name ->
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(name, color = Slate300, fontSize = 12.sp, modifier = Modifier.weight(1f), maxLines = 1)
@@ -187,7 +192,8 @@ fun MeetingModeScreen(onBack: () -> Unit) {
                                     transcript = session.primaryText
                                     output = session.secondaryText
                                     outputKind = session.title
-                                    attachmentNames = session.attachmentNames.lines().filter { it.isNotBlank() }
+                                    archivedAttachmentNames = session.attachmentNames.lines().filter { it.isNotBlank() }
+                                    attachmentNames = emptyList()
                                     attachedFiles = emptyList()
                                     showHistory = false
                                 }, modifier = Modifier.weight(1f)) {
