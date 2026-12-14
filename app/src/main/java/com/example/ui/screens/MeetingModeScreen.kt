@@ -78,10 +78,14 @@ fun MeetingModeScreen(onBack: () -> Unit) {
                             ?: throw IllegalStateException("The selected file could not be opened.")
                         if (bytes.isEmpty()) throw IllegalStateException("The selected file is empty.")
                         if (bytes.size > 10 * 1024 * 1024) throw IllegalStateException("Each meeting attachment must be 10 MB or smaller.")
-                        val mime = context.contentResolver.getType(uri) ?: "application/octet-stream"
+                        val sourceMime = context.contentResolver.getType(uri) ?: "application/octet-stream"
                         val name = context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
                             if (cursor.moveToFirst()) cursor.getString(0) else null
                         } ?: uri.lastPathSegment ?: "meeting-attachment"
+                        // DOCX is converted to plain text on-device because the backend accepts text, PDF and images, not raw DOCX.
+                        val mime = if (sourceMime == "application/vnd.openxmlformats-officedocument.wordprocessingml.document") "text/plain" else sourceMime
+                        val preparedBytes = if (mime == "text/plain" && sourceMime != mime) extractMeetingDocxText(bytes).toByteArray(Charsets.UTF_8) else bytes
+                        if (preparedBytes.isEmpty()) throw IllegalStateException("The selected document contains no readable text.")
                         val attachmentDir = java.io.File(context.filesDir, "meeting_attachments")
                         if (!attachmentDir.exists() && !attachmentDir.mkdirs()) {
                             throw IllegalStateException("Could not save this attachment on the device.")
@@ -95,15 +99,26 @@ fun MeetingModeScreen(onBack: () -> Unit) {
                                 else -> ".dat"
                             }
                         val storedFile = java.io.File(attachmentDir, java.util.UUID.randomUUID().toString() + extension)
-                        storedFile.writeBytes(bytes)
-                        Triple(MediaItem(mimeType = mime, base64Data = Base64.encodeToString(bytes, Base64.NO_WRAP), fileName = name), name, storedFile.absolutePath)
+                        storedFile.writeBytes(preparedBytes)
+                        Triple(MediaItem(mimeType = mime, base64Data = Base64.encodeToString(preparedBytes, Base64.NO_WRAP), fileName = name), name, storedFile.absolutePath)
                     }
-                    if (attachedFiles.size >= 5) error = "You can attach up to 5 files to one meeting."
-                    else {
-                        attachedFiles = attachedFiles + item.first
-                        attachmentNames = attachmentNames + item.second
-                        attachmentPaths = attachmentPaths + item.third
-                        error = ""
+                    val existingBytes = attachedFiles.sumOf { it.base64Data.length.toLong() * 3L / 4L }
+                    val newBytes = item.first.base64Data.length.toLong() * 3L / 4L
+                    when {
+                        attachedFiles.size >= 5 -> {
+                            runCatching { java.io.File(item.third).delete() }
+                            error = "You can attach up to 5 files to one meeting."
+                        }
+                        existingBytes + newBytes > 2_700_000L -> {
+                            runCatching { java.io.File(item.third).delete() }
+                            error = "Meeting attachments must stay under 2.7 MB combined so the request fits the server limit."
+                        }
+                        else -> {
+                            attachedFiles = attachedFiles + item.first
+                            attachmentNames = attachmentNames + item.second
+                            attachmentPaths = attachmentPaths + item.third
+                            error = ""
+                        }
                     }
                 } catch (e: Exception) {
                     error = e.message ?: "Could not add this attachment."
@@ -165,7 +180,7 @@ fun MeetingModeScreen(onBack: () -> Unit) {
             OutlinedButton(onClick = { attachmentPicker.launch(arrayOf("image/*", "application/pdf", "text/plain", "application/vnd.openxmlformats-officedocument.wordprocessingml.document")) }, enabled = !busy) {
                 Icon(Icons.Default.AttachFile, null); Text("Add document / screenshot")
             }
-            Text(attachedFiles.size.toString() + "/5 attached", color = Slate400, fontSize = 11.sp)
+            Text(attachedFiles.size.toString() + "/5 attached · 2.7 MB combined max", color = Slate400, fontSize = 11.sp)
         }
         if (archivedAttachmentNames.isNotEmpty()) {
             Text("Previously saved attachment names (their files are not available on this device):", color = Slate400, fontSize = 11.sp)
@@ -269,4 +284,27 @@ fun MeetingModeScreen(onBack: () -> Unit) {
             confirmButton = { TextButton(onClick = { showHistory = false }) { Text("Close") } }
         )
     }
+}
+
+
+private fun extractMeetingDocxText(docxBytes: ByteArray): String {
+    java.util.zip.ZipInputStream(java.io.ByteArrayInputStream(docxBytes)).use { zip ->
+        while (true) {
+            val entry = zip.nextEntry ?: break
+            if (entry.name == "word/document.xml") {
+                return zip.readBytes().toString(Charsets.UTF_8)
+                    .replace(Regex("</w:p>"), "\\n")
+                    .replace(Regex("<[^>]+>"), " ")
+                    .replace("&amp;", "&")
+                    .replace("&lt;", "<")
+                    .replace("&gt;", ">")
+                    .replace("&quot;", "\\\"")
+                    .replace("&apos;", "'")
+                    .replace(Regex("[ \\t]+"), " ")
+                    .trim()
+            }
+            zip.closeEntry()
+        }
+    }
+    throw IllegalStateException("The selected Word document could not be read.")
 }
