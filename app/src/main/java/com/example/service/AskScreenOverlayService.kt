@@ -40,8 +40,6 @@ import com.example.data.model.QueryType
 import com.example.data.model.WindowSizePreset
 import com.example.data.repository.AskScreenRepository
 import com.example.ui.overlay.FloatingAnswerWindow
-import com.example.ui.screens.InterviewModeScreen
-import com.example.ui.screens.MeetingModeScreen
 import com.example.ui.overlay.FloatingBubbleView
 import com.example.ui.overlay.FloatingQuickActionMenu
 import com.example.ui.overlay.OverlayLifecycleOwner
@@ -575,96 +573,90 @@ class AskScreenOverlayService : Service() {
                 val presetState by currentPreset.collectAsState()
                 val workspaceTitle by floatingWorkspaceTitle.collectAsState()
 
-                when (workspaceTitle) {
-                    "Interview Copilot" -> InterviewModeScreen(onBack = { hideAnswerWindow() })
-                    "Meeting Assistant" -> MeetingModeScreen(onBack = { hideAnswerWindow() })
-                    else -> {
-                    FloatingAnswerWindow(
-                        title = workspaceTitle,
-                        messages = msgs,
-                        bubbleState = bState,
-                        liveCaptions = captions,
-                        isTtsSpeaking = isSpeaking,
-                        currentPreset = presetState,
-                        onPresetChange = { newPreset ->
-                            currentPreset.value = newPreset
-                            prefs.windowPreset = newPreset
-                            applyPreset(newPreset)
-                        },
-                        onResizeDelta = { dx, dy ->
-                            val lp = answerWindowLayoutParams ?: return@FloatingAnswerWindow
-                            val minW = (240 * density).toInt()
-                            val minH = (280 * density).toInt()
-                            lp.width = (lp.width + dx.toInt()).coerceIn(minW, screenWidth)
-                            lp.height = (lp.height + dy.toInt()).coerceIn(minH, screenHeight - 60)
-                            prefs.windowWidth = lp.width
-                            prefs.windowHeight = lp.height
-                            try {
-                                windowManager.updateViewLayout(answerWindowView, lp)
-                            } catch (e: Exception) {
-                                // ignore
-                            }
-                        },
-                        onDragWindowDelta = { dx, dy ->
-                            val lp = answerWindowLayoutParams ?: return@FloatingAnswerWindow
-                            lp.x = (lp.x + dx.toInt()).coerceIn(0, screenWidth - lp.width)
-                            lp.y = (lp.y + dy.toInt()).coerceIn(40, screenHeight - lp.height)
-                            prefs.windowPosX = lp.x
-                            prefs.windowPosY = lp.y
-                            try {
-                                windowManager.updateViewLayout(answerWindowView, lp)
-                            } catch (e: Exception) {
-                                // ignore
-                            }
-                        },
-                        onClose = { hideAnswerWindow() },
-                        onSwitchWorkspace = { workspace ->
-                            val caption = when (workspace) {
-                                "Interview Copilot" -> "Interview Copilot: ask an interview question or use the microphone. Answers should stay grounded in your saved CV."
-                                "Meeting Assistant" -> "Meeting Assistant: capture the meeting, then stop listening to analyse the transcript."
-                                else -> "Dominion Ask AI: read your screen, listen, transcribe, or ask a question."
-                            }
-                            switchFloatingWorkspace(workspace, caption)
-                        },
-                        onMinimize = {
-                            answerWindowView?.visibility = View.GONE
-                            isAnswerWindowVisible = false
-                        },
-                        onSendQuestion = { question ->
-                            sendFollowUpQuestion(question)
-                        },
-                        onStartVoiceInput = {
-                            startVoiceInput()
-                        },
-                        onStopVoiceInput = {
-                            finishListeningSession()
-                        },
-                        onActionClick = { action ->
-                            handleQuickChipAction(action)
-                        },
-                        onSpeakToggle = {
-                            if (ttsManager.isSpeaking.value) {
-                                ttsManager.stop()
-                            } else {
-                                val lastAnswer = sessionMessages.value.lastOrNull { it.role == "model" }?.text
-                                if (!lastAnswer.isNullOrEmpty()) {
-                                    ttsManager.speak(lastAnswer, prefs.ttsSpeed)
-                                }
-                            }
-                        },
-                        onPickFile = {
-                            val intent = Intent(this@AskScreenOverlayService, MainActivity::class.java).apply {
-                                action = "com.example.action.PICK_FILE"
-                                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-                            }
-                            startActivity(intent)
-                        },
-                        onExplainAnswer = { answerText ->
-                            explainAnswer(answerText)
+                FloatingAnswerWindow(
+                    title = workspaceTitle,
+                    messages = msgs,
+                    bubbleState = bState,
+                    liveCaptions = captions,
+                    isTtsSpeaking = isSpeaking,
+                    currentPreset = presetState,
+                    onPresetChange = { newPreset ->
+                        currentPreset.value = newPreset
+                        prefs.windowPreset = newPreset
+                        applyPreset(newPreset)
+                    },
+                    onResizeDelta = { dx, dy ->
+                        val lp = answerWindowLayoutParams ?: return@FloatingAnswerWindow
+                        val minW = (240 * density).toInt()
+                        val minH = (280 * density).toInt()
+                        lp.width = (lp.width + dx.toInt()).coerceIn(minW, screenWidth)
+                        lp.height = (lp.height + dy.toInt()).coerceIn(minH, screenHeight - 60)
+                        prefs.windowWidth = lp.width
+                        prefs.windowHeight = lp.height
+                        try {
+                            windowManager.updateViewLayout(answerWindowView, lp)
+                        } catch (e: Exception) {
+                            // ignore
                         }
-                    )
+                    },
+                    onDragWindowDelta = { dx, dy ->
+                        val lp = answerWindowLayoutParams ?: return@FloatingAnswerWindow
+                        lp.x = (lp.x + dx.toInt()).coerceIn(0, screenWidth - lp.width)
+                        lp.y = (lp.y + dy.toInt()).coerceIn(40, screenHeight - lp.height)
+                        prefs.windowPosX = lp.x
+                        prefs.windowPosY = lp.y
+                        try {
+                            windowManager.updateViewLayout(answerWindowView, lp)
+                        } catch (e: Exception) {
+                            // ignore
+                        }
+                    },
+                    onClose = { hideAnswerWindow() },
+                    onSwitchWorkspace = { workspace ->
+                        val caption = when (workspace) {
+                            "Interview Copilot" -> "Interview Copilot: ask an interview question or use the microphone. Answers should stay grounded in your saved CV."
+                            "Meeting Assistant" -> "Meeting Assistant: capture the meeting, then stop listening to analyse the transcript."
+                            else -> "Dominion Ask AI: read your screen, listen, transcribe, or ask a question."
+                        }
+                        switchFloatingWorkspace(workspace, caption)
+                    },
+                    onMinimize = {
+                        answerWindowView?.visibility = View.GONE
+                        isAnswerWindowVisible = false
+                    },
+                    onSendQuestion = { question ->
+                        sendFollowUpQuestion(question)
+                    },
+                    onStartVoiceInput = {
+                        startVoiceInput()
+                    },
+                    onStopVoiceInput = {
+                        finishListeningSession()
+                    },
+                    onActionClick = { action ->
+                        handleQuickChipAction(action)
+                    },
+                    onSpeakToggle = {
+                        if (ttsManager.isSpeaking.value) {
+                            ttsManager.stop()
+                        } else {
+                            val lastAnswer = sessionMessages.value.lastOrNull { it.role == "model" }?.text
+                            if (!lastAnswer.isNullOrEmpty()) {
+                                ttsManager.speak(lastAnswer, prefs.ttsSpeed)
+                            }
+                        }
+                    },
+                    onPickFile = {
+                        val intent = Intent(this@AskScreenOverlayService, MainActivity::class.java).apply {
+                            action = "com.example.action.PICK_FILE"
+                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                        }
+                        startActivity(intent)
+                    },
+                    onExplainAnswer = { answerText ->
+                        explainAnswer(answerText)
                     }
-                }
+                )
             }
         }
         answerWindowView = composeView
