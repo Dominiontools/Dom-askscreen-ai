@@ -45,6 +45,7 @@ fun InterviewModeScreen(onBack: () -> Unit) {
     var question by remember { mutableStateOf("") }
     var jobDescription by remember { mutableStateOf("") }
     var answer by remember { mutableStateOf("") }
+    var activeSessionId by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf("") }
     var autoSuggest by remember { mutableStateOf(false) }
@@ -61,11 +62,12 @@ fun InterviewModeScreen(onBack: () -> Unit) {
             busy = true
             error = ""
             answer = ""
+            activeSessionId = null
             val prompt = "INTERVIEW MODE. Write a natural, concise, truthful first-person answer. Use the saved CV as source of truth. Never invent employment, qualifications, skills, achievements, dates or employers. If information is missing, say so. Job description: $jobDescription\nInterview question: $questionText"
             val result = AskScreenApp.instance.repository.askScreenAi(prompt, QueryType.VOICE)
             result.onSuccess {
                 answer = it
-                WorkspaceSessionStore.save(context, "interview", questionText, questionText, it)
+                activeSessionId = WorkspaceSessionStore.save(context, "interview", questionText, questionText, it)
                 savedSessions = WorkspaceSessionStore.load(context, "interview")
             }.onFailure { error = it.message ?: "Could not generate answer." }
             busy = false
@@ -132,7 +134,13 @@ fun InterviewModeScreen(onBack: () -> Unit) {
                             scope.launch {
                                 busy = true
                                 val result = AskScreenApp.instance.repository.askScreenAi("Make this interview answer sound more natural without adding facts: " + answer, QueryType.TEXT)
-                                result.onSuccess { answer = it }.onFailure { error = it.message ?: "Could not revise answer." }
+                                result.onSuccess {
+                                    answer = it
+                                    activeSessionId = WorkspaceSessionStore.save(
+                                        context, "interview", question, question, it, sessionId = activeSessionId
+                                    )
+                                    savedSessions = WorkspaceSessionStore.load(context, "interview")
+                                }.onFailure { error = it.message ?: "Could not revise answer." }
                                 busy = false
                             }
                         }, enabled = !busy) { Text("Make natural") }
@@ -157,6 +165,7 @@ fun InterviewModeScreen(onBack: () -> Unit) {
                                 TextButton(onClick = {
                                     question = session.primaryText
                                     answer = session.secondaryText
+                                    activeSessionId = session.id
                                     showHistory = false
                                 }, modifier = Modifier.weight(1f)) {
                                     Column(Modifier.fillMaxWidth()) {
