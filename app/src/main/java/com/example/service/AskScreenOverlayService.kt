@@ -463,13 +463,14 @@ class AskScreenOverlayService : Service() {
                     },
                     onOpenInterviewCopilot = {
                         hideQuickActionMenu()
-                        switchFloatingWorkspace("Interview Copilot", "Interview Copilot: ask an interview question or use the microphone. Your saved CV is included when relevant.")
-                        showAnswerWindow()
+                        // Open the full Activity workspace so its microphone and file pickers
+                        // use Activity-owned permission launchers instead of the overlay service.
+                        openWorkspaceInApp("interview")
                     },
                     onOpenMeetingAssistant = {
                         hideQuickActionMenu()
-                        switchFloatingWorkspace("Meeting Assistant", "Meeting Assistant: use the microphone to capture the meeting, then stop to analyse the complete recording.")
-                        showAnswerWindow()
+                        // The full workspace provides saved-session history and attachment controls.
+                        openWorkspaceInApp("meeting")
                     },
                     onOpenMainApp = {
                         hideQuickActionMenu()
