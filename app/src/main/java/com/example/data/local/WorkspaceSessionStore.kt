@@ -11,6 +11,7 @@ data class WorkspaceSavedSession(
     val primaryText: String,
     val secondaryText: String,
     val attachmentNames: String = "",
+    val attachmentPaths: String = "",
     val createdAt: Long
 )
 
@@ -31,6 +32,7 @@ object WorkspaceSessionStore {
                     primaryText = item.optString("primaryText"),
                     secondaryText = item.optString("secondaryText"),
                     attachmentNames = item.optString("attachmentNames"),
+                    attachmentPaths = item.optString("attachmentPaths"),
                     createdAt = item.optLong("createdAt")
                 )
             }.sortedByDescending { it.createdAt }
@@ -39,7 +41,16 @@ object WorkspaceSessionStore {
 
 
     fun delete(context: Context, workspace: String, sessionId: String) {
-        val remaining = load(context, workspace).filterNot { it.id == sessionId }
+        val sessions = load(context, workspace)
+        sessions.firstOrNull { it.id == sessionId }?.attachmentPaths
+            ?.lineSequence()?.filter { it.isNotBlank() }?.forEach { storedPath ->
+                runCatching {
+                    val root = java.io.File(context.filesDir, "meeting_attachments").canonicalFile
+                    val file = java.io.File(storedPath).canonicalFile
+                    if (file.path.startsWith(root.path + java.io.File.separator)) file.delete()
+                }
+            }
+        val remaining = sessions.filterNot { it.id == sessionId }
         val array = JSONArray()
         remaining.forEach { session ->
             array.put(JSONObject().apply {
@@ -48,6 +59,7 @@ object WorkspaceSessionStore {
                 put("primaryText", session.primaryText)
                 put("secondaryText", session.secondaryText)
                 put("attachmentNames", session.attachmentNames)
+                put("attachmentPaths", session.attachmentPaths)
                 put("createdAt", session.createdAt)
             })
         }
@@ -62,7 +74,8 @@ object WorkspaceSessionStore {
         primaryText: String,
         secondaryText: String,
         attachmentNames: String = "",
-        sessionId: String? = null
+        sessionId: String? = null,
+        attachmentPaths: String = ""
     ): String {
         if (primaryText.isBlank() && secondaryText.isBlank()) return sessionId.orEmpty()
         val existing = load(context, workspace)
@@ -74,6 +87,7 @@ object WorkspaceSessionStore {
             primaryText = primaryText.take(120_000),
             secondaryText = secondaryText.take(120_000),
             attachmentNames = attachmentNames.take(2_000),
+            attachmentPaths = attachmentPaths.take(4_000).ifBlank { previous?.attachmentPaths.orEmpty() },
             createdAt = previous?.createdAt ?: now
         )
         val updated = listOf(entry) + existing.filterNot { it.id == entry.id }
@@ -85,6 +99,7 @@ object WorkspaceSessionStore {
                 put("primaryText", session.primaryText)
                 put("secondaryText", session.secondaryText)
                 put("attachmentNames", session.attachmentNames)
+                put("attachmentPaths", session.attachmentPaths)
                 put("createdAt", session.createdAt)
             })
         }
