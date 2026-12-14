@@ -14,6 +14,7 @@ import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -49,6 +50,7 @@ fun InterviewModeScreen(onBack: () -> Unit) {
     var autoSuggest by remember { mutableStateOf(false) }
     var savedSessions by remember { mutableStateOf(WorkspaceSessionStore.load(context, "interview")) }
     var showHistory by remember { mutableStateOf(false) }
+    var historySearch by remember { mutableStateOf("") }
     val autoSuggestState by rememberUpdatedState(autoSuggest)
     val scope = rememberCoroutineScope()
     DisposableEffect(audio) { onDispose { audio.destroy() } }
@@ -145,17 +147,27 @@ fun InterviewModeScreen(onBack: () -> Unit) {
             onDismissRequest = { showHistory = false },
             title = { Text("Interview history") },
             text = {
-                Column(Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState())) {
-                    if (savedSessions.isEmpty()) Text("No saved interview sessions yet.")
-                    savedSessions.forEach { session ->
-                        TextButton(onClick = {
-                            question = session.primaryText
-                            answer = session.secondaryText
-                            showHistory = false
-                        }, modifier = Modifier.fillMaxWidth()) {
-                            Column(Modifier.fillMaxWidth()) {
-                                Text(session.title, maxLines = 2)
-                                Text(java.text.DateFormat.getDateTimeInstance().format(java.util.Date(session.createdAt)), style = MaterialTheme.typography.labelSmall, color = Slate400)
+                Column(Modifier.heightIn(max = 420.dp)) {
+                    OutlinedTextField(historySearch, { historySearch = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Search saved interviews") }, singleLine = true)
+                    Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
+                        val filtered = savedSessions.filter { it.title.contains(historySearch, true) || it.primaryText.contains(historySearch, true) || it.secondaryText.contains(historySearch, true) }
+                        if (filtered.isEmpty()) Text(if (savedSessions.isEmpty()) "No saved interview sessions yet." else "No matching sessions.")
+                        filtered.forEach { session ->
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                TextButton(onClick = {
+                                    question = session.primaryText
+                                    answer = session.secondaryText
+                                    showHistory = false
+                                }, modifier = Modifier.weight(1f)) {
+                                    Column(Modifier.fillMaxWidth()) {
+                                        Text(session.title, maxLines = 2)
+                                        Text(java.text.DateFormat.getDateTimeInstance().format(java.util.Date(session.createdAt)), style = MaterialTheme.typography.labelSmall, color = Slate400)
+                                    }
+                                }
+                                IconButton(onClick = {
+                                    WorkspaceSessionStore.delete(context, "interview", session.id)
+                                    savedSessions = WorkspaceSessionStore.load(context, "interview")
+                                }) { Icon(Icons.Default.Delete, "Delete saved interview", tint = Slate400) }
                             }
                         }
                     }
