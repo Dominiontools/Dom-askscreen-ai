@@ -59,6 +59,7 @@ enum class NavigationTab(val label: String, val icon: ImageVector) {
 }
 
 class MainActivity : ComponentActivity() {
+    // Floating Interview/Meeting workspace intents are handled by the existing onNewIntent override.
     private var currentSelectedTab = mutableStateOf(NavigationTab.HOME)
     private var pendingWorkspace = mutableStateOf<String?>(null)
 
