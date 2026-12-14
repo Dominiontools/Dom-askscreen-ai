@@ -349,6 +349,8 @@ fun FloatingAnswerWindow(
                         "🗣️ Make Natural" to "INTERVIEW_NATURAL",
                         "✂️ Shorten Answer" to "INTERVIEW_SHORTEN",
                         "📄 Match My CV" to "INTERVIEW_CV",
+                        "💬 Normal" to "INTERVIEW_NORMAL",
+                        "📌 Summary" to "INTERVIEW_SUMMARY",
                         "📸 Read Screen" to "READ_SCREEN",
                         "🎧 Listen" to "LISTEN_SCREEN",
                         "📋 Copy Answer" to "COPY_ANSWER",
