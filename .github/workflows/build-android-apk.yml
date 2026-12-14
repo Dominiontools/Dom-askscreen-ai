@@ -33,7 +33,7 @@ jobs:
 
       - name: Run backend validation tests
         working-directory: backend
-        run: node test.js
+        run: npm test
 
 
       - name: Set up Java 17
