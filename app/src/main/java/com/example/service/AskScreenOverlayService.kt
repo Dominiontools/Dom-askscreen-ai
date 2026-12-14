@@ -1365,6 +1365,42 @@ Instructions:
         }
     }
 
+    /**
+     * Rewrites the latest interview answer in place. Style actions do not add
+     * another user/assistant chat turn; the existing answer card is replaced.
+     */
+    private fun reviseLatestInterviewAnswer(instruction: String) {
+        val snapshot = sessionMessages.value
+        val answerIndex = snapshot.indexOfLast { it.role == "model" && it.text.isNotBlank() }
+        if (answerIndex < 0) {
+            Toast.makeText(this, "Generate an interview answer first.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val previousAnswer = snapshot[answerIndex].text
+        val latestQuestion = snapshot.take(answerIndex).lastOrNull { it.role == "user" }?.text.orEmpty()
+        serviceScope.launch {
+            bubbleState.value = BubbleState.PROCESSING_AI
+            val prompt = "INTERVIEW MODE. Rewrite the candidate's existing answer for the interview question below. The answer must remain in the candidate's first person. Use the user's saved CV as the source of truth for personal facts. Do not speak as an AI. Do not invent, add or assume facts. Return ONLY the replacement answer, with no heading, explanation, or extra chat message. Instruction: $instruction\nInterview question: $latestQuestion\nExisting answer: $previousAnswer"
+            val result = repository.askScreenAi(
+                prompt = prompt,
+                queryType = QueryType.TEXT,
+                chatHistory = snapshot.take(answerIndex)
+            )
+            result.onSuccess { revised ->
+                val current = sessionMessages.value.toMutableList()
+                val currentIndex = current.indexOfLast { it.id == snapshot[answerIndex].id }
+                if (currentIndex >= 0) {
+                    current[currentIndex] = current[currentIndex].copy(text = revised)
+                    sessionMessages.value = current
+                }
+                bubbleState.value = BubbleState.IDLE
+                if (prefs.isTtsEnabled) ttsManager.speak(revised, prefs.ttsSpeed)
+            }.onFailure { err ->
+                appendRequestFailure(err, QueryType.TEXT, "I could not revise that interview answer.")
+            }
+        }
+    }
+
     private fun handleQuickChipAction(action: String) {
         when (action) {
             "READ_SCREEN" -> startReadScreenAction()
@@ -1376,9 +1412,9 @@ Instructions:
             "TRANSLATE" -> sendFollowUpQuestion("Translate the question and answer into Spanish and French.")
             "EXTRACT_TEXT" -> sendFollowUpQuestion("Extract all the visible text verbatim from the screen image.")
             "INTERVIEW_ANSWER" -> sendFollowUpQuestion("Answer the latest interview question using only facts supported by my saved CV and career information. If my background does not support a claim, say so. Give a clear, specific, natural first-person answer.")
-            "INTERVIEW_NATURAL" -> sendFollowUpQuestion("Rewrite the previous interview answer so it sounds natural, confident, and human while keeping every factual claim unchanged.")
-            "INTERVIEW_SHORTEN" -> sendFollowUpQuestion("Shorten the previous interview answer to a concise spoken response while preserving its key facts.")
-            "INTERVIEW_CV" -> sendFollowUpQuestion("Compare the latest interview question or job requirements with my saved CV. List only genuine matching skills and experience, and identify gaps without inventing experience.")
+            "INTERVIEW_NATURAL" -> reviseLatestInterviewAnswer("Make it sound natural, confident and conversational while keeping all factual claims unchanged.")
+            "INTERVIEW_SHORTEN" -> reviseLatestInterviewAnswer("Shorten it to a concise spoken response while preserving the key supported facts.")
+            "INTERVIEW_CV" -> reviseLatestInterviewAnswer("Match the answer to the user's saved CV. Keep only facts supported by the CV and tailor the answer to the interview question; do not list gaps or add commentary.")
             "MEETING_SUMMARY" -> sendFollowUpQuestion("Summarize the meeting transcript captured in this session. Separate key topics, decisions, and unresolved questions. Do not invent missing details.")
             "MEETING_DECISIONS" -> sendFollowUpQuestion("Extract only explicit decisions from the meeting transcript in this session. If there are none, say none were stated.")
             "MEETING_ACTIONS" -> sendFollowUpQuestion("Extract action items from the meeting transcript in this session. Include owner and due date only when explicitly stated; otherwise write Not stated.")
