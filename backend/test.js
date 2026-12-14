@@ -53,17 +53,80 @@ async function run() {
   assert.match(responsePolicy, /Never guess, fabricate facts/);
   const visionPayload = { images: [{ mimeType: 'image/jpeg', data: Buffer.from('frame').toString('base64') }], files: [], audio: null };
   const visionProviders = askScreenTests.getProviders(visionPayload);
-  assert.deepEqual(visionProviders.map(provider => provider.name), ['Groq', 'Cloudflare']);
+  assert.deepEqual(visionProviders.map(provider => provider.name), ['Cloudflare', 'Groq']);
   assert.equal(visionProviders.find(provider => provider.name === 'Groq').model, 'qwen/qwen3.8-27b');
   assert.equal(visionProviders.find(provider => provider.name === 'Cloudflare').model, '@cf/mistralai/mistral-small-3.1-24b-instruct');
   const textProviders = askScreenTests.getProviders({ images: [], files: [], audio: null });
-  assert.deepEqual(textProviders.map(provider => provider.name), ['Groq', 'Cloudflare']);
+  assert.deepEqual(textProviders.map(provider => provider.name), ['Cloudflare', 'Groq']);
   const visionMessages = askScreenTests.openAiMessages({ prompt: 'Describe this frame', history: [], images: visionPayload.images });
   assert.equal(visionMessages[1].content[1].type, 'image_url');
   assert.match(visionMessages[1].content[1].image_url.url, /^data:image\/jpeg;base64,/);
   process.env.GEMINI_API_KEY = 'test-gemini-key';
   const audioOnlyPayload = { images: [], files: [], audio: { mimeType: 'audio/mpeg', data: Buffer.from('audio').toString('base64') } };
   assert.deepEqual(askScreenTests.getProviders(audioOnlyPayload).map(provider => provider.name), ['Gemini']);
+
+  // Cloudflare Whisper should transcribe audio, then Cloudflare should answer from the transcript.
+  const originalFetch = global.fetch;
+  let whisperCalls = 0;
+  let cloudflareAnswerCalls = 0;
+  global.fetch = async (url, options) => {
+    if (String(url).includes('/ai/run/@cf/openai/whisper-large-v3-turbo')) {
+      whisperCalls++;
+      assert.equal(options.headers.Authorization, 'Bearer test-cloudflare-token');
+      assert.equal(options.headers['Content-Type'], 'audio/mpeg');
+      return new Response(JSON.stringify({ success: true, result: { text: 'What is the capital of France?' } }), {
+        status: 200, headers: { 'Content-Type': 'application/json' }
+      });
+    }
+    if (String(url).includes('/ai/v1/chat/completions')) {
+      cloudflareAnswerCalls++;
+      const body = JSON.parse(options.body);
+      assert.equal(body.model, '@cf/mistralai/mistral-small-3.1-24b-instruct');
+      assert.match(JSON.stringify(body.messages), /What is the capital of France/);
+      return new Response(JSON.stringify({
+        choices: [{ message: { content: 'Paris.' }, finish_reason: 'stop' }]
+      }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+    }
+    throw new Error('Unexpected audio provider URL: ' + url);
+  };
+  const cloudflareAudioResult = await routeRequest({
+    prompt: 'Answer the spoken question', history: [], images: [], files: [],
+    audio: audioOnlyPayload.audio, requestedModel: ''
+  });
+  assert.equal(cloudflareAudioResult.provider, 'Cloudflare');
+  assert.equal(cloudflareAudioResult.answer, 'Paris.');
+  assert.equal(whisperCalls, 1);
+  assert.equal(cloudflareAnswerCalls, 1);
+  console.log('PASS Cloudflare transcribes audio then answers through its text model');
+
+  // If Cloudflare Whisper is unavailable, the original audio must reach Gemini intact.
+  process.env.GEMINI_API_KEY = 'test-gemini-key';
+  let geminiAudioFallbackCalls = 0;
+  global.fetch = async (url, options) => {
+    if (String(url).includes('/ai/run/@cf/openai/whisper-large-v3-turbo')) {
+      return new Response(JSON.stringify({ errors: [{ message: 'Whisper temporarily unavailable' }] }), {
+        status: 503, headers: { 'Content-Type': 'application/json' }
+      });
+    }
+    if (String(url).includes('generativelanguage.googleapis.com')) {
+      geminiAudioFallbackCalls++;
+      const body = JSON.parse(options.body);
+      assert.ok(body.contents.some(item => item.parts.some(part => part.inlineData?.mimeType === 'audio/mpeg')));
+      return new Response(JSON.stringify({
+        candidates: [{ content: { parts: [{ text: 'Gemini heard the audio.' }] }, finishReason: 'STOP' }]
+      }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+    }
+    throw new Error('Unexpected fallback provider URL: ' + url);
+  };
+  const geminiAudioResult = await routeRequest({
+    prompt: 'Answer the spoken question', history: [], images: [], files: [],
+    audio: audioOnlyPayload.audio, requestedModel: ''
+  });
+  assert.equal(geminiAudioResult.provider, 'Gemini');
+  assert.equal(geminiAudioResult.answer, 'Gemini heard the audio.');
+  assert.equal(geminiAudioFallbackCalls, 1);
+  global.fetch = originalFetch;
+  console.log('PASS Cloudflare audio failure falls back to Gemini with original audio preserved');
   const pdfPayload = { images: [], files: [{ mimeType: 'application/pdf', data: Buffer.from('pdf').toString('base64') }], audio: null };
   assert.deepEqual(askScreenTests.getProviders(pdfPayload).map(provider => provider.name), ['Gemini']);
   for (const [key, value] of Object.entries(oldVisionEnv)) {
