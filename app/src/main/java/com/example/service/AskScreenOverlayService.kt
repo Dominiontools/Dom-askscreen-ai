@@ -1415,6 +1415,8 @@ Instructions:
             "INTERVIEW_NATURAL" -> reviseLatestInterviewAnswer("Make it sound natural, confident and conversational while keeping all factual claims unchanged.")
             "INTERVIEW_SHORTEN" -> reviseLatestInterviewAnswer("Shorten it to a concise spoken response while preserving the key supported facts.")
             "INTERVIEW_CV" -> reviseLatestInterviewAnswer("Match the answer to the user's saved CV. Keep only facts supported by the CV and tailor the answer to the interview question; do not list gaps or add commentary.")
+            "INTERVIEW_NORMAL" -> reviseLatestInterviewAnswer("Use clear, straightforward professional language. Keep it first-person and preserve the same supported facts.")
+            "INTERVIEW_SUMMARY" -> reviseLatestInterviewAnswer("Make a very concise first-person spoken summary containing only the most relevant supported facts.")
             "MEETING_SUMMARY" -> sendFollowUpQuestion("Summarize the meeting transcript captured in this session. Separate key topics, decisions, and unresolved questions. Do not invent missing details.")
             "MEETING_DECISIONS" -> sendFollowUpQuestion("Extract only explicit decisions from the meeting transcript in this session. If there are none, say none were stated.")
             "MEETING_ACTIONS" -> sendFollowUpQuestion("Extract action items from the meeting transcript in this session. Include owner and due date only when explicitly stated; otherwise write Not stated.")
