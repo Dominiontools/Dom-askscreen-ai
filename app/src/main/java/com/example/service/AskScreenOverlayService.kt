@@ -405,11 +405,13 @@ class AskScreenOverlayService : Service() {
                     },
                     onOpenInterviewCopilot = {
                         hideQuickActionMenu()
-                        openWorkspaceInApp("interview")
+                        liveCaptions.value = "Interview Copilot floating panel. Type a question or use the microphone; answers use your saved CV when relevant."
+                        showAnswerWindow()
                     },
                     onOpenMeetingAssistant = {
                         hideQuickActionMenu()
-                        openWorkspaceInApp("meeting")
+                        liveCaptions.value = "Meeting Assistant floating panel. Use the microphone to capture a session, then stop to analyse the complete recording."
+                        showAnswerWindow()
                     },
                     onOpenMainApp = {
                         hideQuickActionMenu()
