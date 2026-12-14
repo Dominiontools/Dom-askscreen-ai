@@ -303,18 +303,39 @@ fun FloatingAnswerWindow(
                     .padding(horizontal = 8.dp, vertical = 6.dp),
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                val chips = listOf(
-                    "📸 Read Screen" to "READ_SCREEN",
-                    "🎧 Listen Screen" to "LISTEN_SCREEN",
-                    "📺 Read & Listen" to "READ_AND_LISTEN",
-                    "✂️ Select Region" to "SELECT_REGION",
-                    "💡 Explain More" to "EXPLAIN_MORE",
-                    "📝 Summarize" to "SUMMARIZE",
-                    "🌐 Translate" to "TRANSLATE",
-                    "📋 Extract Text" to "EXTRACT_TEXT",
-                    "📋 Copy Answer" to "COPY_ANSWER",
-                    "🗑️ Clear" to "CLEAR_CHAT"
-                )
+                val chips = when (title) {
+                    "Interview Copilot" -> listOf(
+                        "🎯 Answer Question" to "INTERVIEW_ANSWER",
+                        "🗣️ Make Natural" to "INTERVIEW_NATURAL",
+                        "✂️ Shorten Answer" to "INTERVIEW_SHORTEN",
+                        "📄 Match My CV" to "INTERVIEW_CV",
+                        "📸 Read Screen" to "READ_SCREEN",
+                        "🎧 Listen" to "LISTEN_SCREEN",
+                        "📋 Copy Answer" to "COPY_ANSWER",
+                        "🗑️ Clear" to "CLEAR_CHAT"
+                    )
+                    "Meeting Assistant" -> listOf(
+                        "📝 Summarize Meeting" to "MEETING_SUMMARY",
+                        "⚖️ Extract Decisions" to "MEETING_DECISIONS",
+                        "✅ Action Items" to "MEETING_ACTIONS",
+                        "✉️ Follow-up Email" to "MEETING_EMAIL",
+                        "🎧 Listen" to "LISTEN_SCREEN",
+                        "📋 Copy Answer" to "COPY_ANSWER",
+                        "🗑️ Clear" to "CLEAR_CHAT"
+                    )
+                    else -> listOf(
+                        "📸 Read Screen" to "READ_SCREEN",
+                        "🎧 Listen Screen" to "LISTEN_SCREEN",
+                        "📺 Read & Listen" to "READ_AND_LISTEN",
+                        "✂️ Select Region" to "SELECT_REGION",
+                        "💡 Explain More" to "EXPLAIN_MORE",
+                        "📝 Summarize" to "SUMMARIZE",
+                        "🌐 Translate" to "TRANSLATE",
+                        "📋 Extract Text" to "EXTRACT_TEXT",
+                        "📋 Copy Answer" to "COPY_ANSWER",
+                        "🗑️ Clear" to "CLEAR_CHAT"
+                    )
+                }
                 items(chips) { (label, action) ->
                     SuggestionChip(
                         onClick = { onActionClick(action) },
