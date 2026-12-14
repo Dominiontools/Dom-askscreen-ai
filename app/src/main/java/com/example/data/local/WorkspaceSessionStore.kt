@@ -10,6 +10,7 @@ data class WorkspaceSavedSession(
     val title: String,
     val primaryText: String,
     val secondaryText: String,
+    val attachmentNames: String = "",
     val createdAt: Long
 )
 
@@ -29,6 +30,7 @@ object WorkspaceSessionStore {
                     title = item.optString("title"),
                     primaryText = item.optString("primaryText"),
                     secondaryText = item.optString("secondaryText"),
+                    attachmentNames = item.optString("attachmentNames"),
                     createdAt = item.optLong("createdAt")
                 )
             }.sortedByDescending { it.createdAt }
@@ -45,6 +47,7 @@ object WorkspaceSessionStore {
                 put("title", session.title)
                 put("primaryText", session.primaryText)
                 put("secondaryText", session.secondaryText)
+                put("attachmentNames", session.attachmentNames)
                 put("createdAt", session.createdAt)
             })
         }
@@ -52,7 +55,7 @@ object WorkspaceSessionStore {
             .putString("sessions_$workspace", array.toString()).apply()
     }
 
-    fun save(context: Context, workspace: String, title: String, primaryText: String, secondaryText: String) {
+    fun save(context: Context, workspace: String, title: String, primaryText: String, secondaryText: String, attachmentNames: String = "") {
         if (primaryText.isBlank() && secondaryText.isBlank()) return
         val existing = load(context, workspace)
         val now = System.currentTimeMillis()
@@ -61,6 +64,7 @@ object WorkspaceSessionStore {
             title = title.take(100).ifBlank { "Saved session" },
             primaryText = primaryText.take(120_000),
             secondaryText = secondaryText.take(120_000),
+            attachmentNames = attachmentNames.take(2_000),
             createdAt = now
         )
         val array = JSONArray()
