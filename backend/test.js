@@ -2,7 +2,7 @@
 
 const assert = require('node:assert/strict');
 const { Readable } = require('node:stream');
-const { handler, isEligibleForFreeTrial, featureForRequest, _test: askScreenTests } = require('./netlify/legacy-handlers/ask-screen');
+const { handler, routeRequest, isEligibleForFreeTrial, featureForRequest, _test: askScreenTests } = require('./netlify/legacy-handlers/ask-screen');
 const { handler: healthHandler } = require('./netlify/legacy-handlers/health');
 const { handler: transcriptionHandler } = require('./netlify/legacy-handlers/record-transcription');
 const { handler: adminHandler } = require('./netlify/legacy-handlers/admin-dashboard');
