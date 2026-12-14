@@ -299,6 +299,41 @@ fun HomeScreen(
 
         Spacer(modifier = Modifier.height(16.dp))
 
+        // NEW SPECIALIST MODES — added without replacing the original assistant controls
+        Text("SPECIALIST MODES", color = Slate400, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+        Surface(
+            modifier = Modifier.fillMaxWidth().clickable { onOpenInterviewMode() },
+            shape = RoundedCornerShape(16.dp),
+            color = Slate900,
+            border = BorderStroke(1.dp, ElectricCyan.copy(alpha = 0.55f))
+        ) {
+            Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Default.RecordVoiceOver, contentDescription = null, tint = ElectricCyan, modifier = Modifier.size(30.dp))
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text("Interview Mode", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                    Text("Live questions, CV-based answer suggestions and practice", color = Slate400, fontSize = 11.sp)
+                }
+                Icon(Icons.Default.ChevronRight, contentDescription = "Open Interview Mode", tint = ElectricCyan)
+            }
+        }
+        Surface(
+            modifier = Modifier.fillMaxWidth().clickable { onOpenMeetingMode() },
+            shape = RoundedCornerShape(16.dp),
+            color = Slate900,
+            border = BorderStroke(1.dp, VibrantPurple.copy(alpha = 0.55f))
+        ) {
+            Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Default.Groups, contentDescription = null, tint = VibrantPurple, modifier = Modifier.size(30.dp))
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text("Meeting Mode", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                    Text("Transcripts, summaries, decisions, action items and follow-ups", color = Slate400, fontSize = 11.sp)
+                }
+                Icon(Icons.Default.ChevronRight, contentDescription = "Open Meeting Mode", tint = VibrantPurple)
+            }
+        }
+
         // PERMISSION CHECKLIST CARD
         Text(
             text = "SETUP & PERMISSIONS",
