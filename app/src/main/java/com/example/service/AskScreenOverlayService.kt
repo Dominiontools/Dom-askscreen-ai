@@ -612,6 +612,14 @@ class AskScreenOverlayService : Service() {
                         }
                     },
                     onClose = { hideAnswerWindow() },
+                    onSwitchWorkspace = { workspace ->
+                        val caption = when (workspace) {
+                            "Interview Copilot" -> "Interview Copilot: ask an interview question or use the microphone. Answers should stay grounded in your saved CV."
+                            "Meeting Assistant" -> "Meeting Assistant: capture the meeting, then stop listening to analyse the transcript."
+                            else -> "Dominion Ask AI: read your screen, listen, transcribe, or ask a question."
+                        }
+                        switchFloatingWorkspace(workspace, caption)
+                    },
                     onMinimize = {
                         answerWindowView?.visibility = View.GONE
                         isAnswerWindowVisible = false
