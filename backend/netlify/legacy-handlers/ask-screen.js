@@ -699,7 +699,7 @@ async function routeRequest(payload) {
         requestPayload = {
           ...payload,
           audio: null,
-          prompt: payload.prompt + '\\n\\n[Transcript from the supplied audio — preserve the speaker’s words]:\\n' + transcript
+          prompt: payload.prompt + '\n\n[Transcript from the supplied audio — preserve the speaker’s words]:\n' + transcript
         };
       } catch (error) {
         failures.push({
