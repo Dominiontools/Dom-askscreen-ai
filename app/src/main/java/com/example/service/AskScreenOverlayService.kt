@@ -46,6 +46,8 @@ import com.example.ui.overlay.OverlayLifecycleOwner
 import com.example.ui.overlay.RegionSelectionOverlayView
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
+import org.json.JSONArray
+import org.json.JSONObject
 import kotlinx.coroutines.sync.Mutex
 
 class AskScreenOverlayService : Service() {
@@ -137,6 +139,7 @@ class AskScreenOverlayService : Service() {
     private val liveCaptions = MutableStateFlow("")
     private val currentPreset = MutableStateFlow(WindowSizePreset.MEDIUM)
     private val floatingWorkspaceTitle = MutableStateFlow("Dominion Ask AI")
+    private var activeFloatingWorkspaceKey = "general"
     private var isBubbleVisible = true
     private var isAnswerWindowVisible = false
     private var answerWindowWasVisibleBeforeInvisible = false
@@ -212,6 +215,12 @@ class AskScreenOverlayService : Service() {
         com.example.util.configureAppCheck(this)
         windowManager = getSystemService(Context.WINDOW_SERVICE) as WindowManager
         prefs = PreferencesManager(this)
+        sessionMessages.value = restoreWorkspaceMessages(activeFloatingWorkspaceKey)
+        serviceScope.launch {
+            sessionMessages.collect { messages ->
+                prefs.saveWorkspaceHistory(activeFloatingWorkspaceKey, serializeWorkspaceMessages(messages))
+            }
+        }
         repository = AskScreenRepository(this)
         screenCaptureManager = ScreenCaptureManager(this)
         audioCaptureManager = AudioCaptureManager(this)
@@ -354,6 +363,54 @@ class AskScreenOverlayService : Service() {
         }
     }
 
+    private fun workspaceKeyForTitle(title: String): String = when (title) {
+        "Interview Copilot" -> "interview"
+        "Meeting Assistant" -> "meeting"
+        else -> "general"
+    }
+
+    private fun serializeWorkspaceMessages(messages: List<ChatMessage>): String {
+        val array = JSONArray()
+        messages.takeLast(250).forEach { message ->
+            array.put(JSONObject().apply {
+                put("id", message.id)
+                put("role", message.role)
+                put("text", message.text)
+                put("timestamp", message.timestamp)
+                put("queryType", message.queryType.name)
+            })
+        }
+        return array.toString()
+    }
+
+    private fun restoreWorkspaceMessages(workspaceKey: String): List<ChatMessage> {
+        return runCatching {
+            val array = JSONArray(prefs.getWorkspaceHistory(workspaceKey))
+            (0 until array.length()).mapNotNull { index ->
+                val item = array.optJSONObject(index) ?: return@mapNotNull null
+                val type = runCatching { QueryType.valueOf(item.optString("queryType", "TEXT")) }.getOrDefault(QueryType.TEXT)
+                ChatMessage(
+                    id = item.optString("id").ifBlank { java.util.UUID.randomUUID().toString() },
+                    role = item.optString("role", "model"),
+                    text = item.optString("text"),
+                    timestamp = item.optLong("timestamp", System.currentTimeMillis()),
+                    queryType = type
+                )
+            }
+        }.getOrDefault(emptyList())
+    }
+
+    private fun switchFloatingWorkspace(title: String, caption: String) {
+        val nextKey = workspaceKeyForTitle(title)
+        if (nextKey != activeFloatingWorkspaceKey) {
+            prefs.saveWorkspaceHistory(activeFloatingWorkspaceKey, serializeWorkspaceMessages(sessionMessages.value))
+            activeFloatingWorkspaceKey = nextKey
+            sessionMessages.value = restoreWorkspaceMessages(nextKey)
+        }
+        floatingWorkspaceTitle.value = title
+        liveCaptions.value = caption
+    }
+
     private fun showQuickActionMenu() {
         if (!prefs.isInterfaceVisible) return
         if (quickMenuComposeView != null) return
@@ -406,14 +463,12 @@ class AskScreenOverlayService : Service() {
                     },
                     onOpenInterviewCopilot = {
                         hideQuickActionMenu()
-                        floatingWorkspaceTitle.value = "Interview Copilot"
-                        liveCaptions.value = "Interview Copilot: ask an interview question or use the microphone. Your saved CV is included when relevant."
+                        switchFloatingWorkspace("Interview Copilot", "Interview Copilot: ask an interview question or use the microphone. Your saved CV is included when relevant.")
                         showAnswerWindow()
                     },
                     onOpenMeetingAssistant = {
                         hideQuickActionMenu()
-                        floatingWorkspaceTitle.value = "Meeting Assistant"
-                        liveCaptions.value = "Meeting Assistant: use the microphone to capture the meeting, then stop to analyse the complete recording."
+                        switchFloatingWorkspace("Meeting Assistant", "Meeting Assistant: use the microphone to capture the meeting, then stop to analyse the complete recording.")
                         showAnswerWindow()
                     },
                     onOpenMainApp = {
