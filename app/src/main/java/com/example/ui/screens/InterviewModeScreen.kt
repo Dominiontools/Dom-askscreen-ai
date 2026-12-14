@@ -49,6 +49,7 @@ fun InterviewModeScreen(onBack: () -> Unit) {
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf("") }
     var autoSuggest by remember { mutableStateOf(false) }
+    var pendingQuestion by remember { mutableStateOf<String?>(null) }
     var savedSessions by remember { mutableStateOf(WorkspaceSessionStore.load(context, "interview")) }
     var showHistory by remember { mutableStateOf(false) }
     var historySearch by remember { mutableStateOf("") }
@@ -57,7 +58,12 @@ fun InterviewModeScreen(onBack: () -> Unit) {
     DisposableEffect(audio) { onDispose { audio.destroy() } }
 
     fun generateAnswer(questionText: String) {
-        if (questionText.isBlank() || busy) return
+        if (questionText.isBlank()) return
+        if (busy) {
+            // Keep the newest spoken question instead of silently dropping it while AI is answering.
+            pendingQuestion = questionText
+            return
+        }
         scope.launch {
             busy = true
             error = ""
@@ -71,6 +77,11 @@ fun InterviewModeScreen(onBack: () -> Unit) {
                 savedSessions = WorkspaceSessionStore.load(context, "interview")
             }.onFailure { error = it.message ?: "Could not generate answer." }
             busy = false
+            val queuedQuestion = pendingQuestion
+            pendingQuestion = null
+            if (!queuedQuestion.isNullOrBlank() && queuedQuestion != questionText) {
+                generateAnswer(queuedQuestion)
+            }
         }
     }
 
