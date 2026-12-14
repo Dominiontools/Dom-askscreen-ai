@@ -84,6 +84,9 @@ fun MeetingModeScreen(onBack: () -> Unit) {
                         } ?: uri.lastPathSegment ?: "meeting-attachment"
                         // DOCX is converted to plain text on-device because the backend accepts text, PDF and images, not raw DOCX.
                         val mime = if (sourceMime == "application/vnd.openxmlformats-officedocument.wordprocessingml.document") "text/plain" else sourceMime
+                        if (mime.startsWith("image/") && mime !in setOf("image/png", "image/jpeg", "image/webp", "image/heic", "image/heif", "image/gif")) {
+                            throw IllegalStateException("This image format is not supported. Please use PNG, JPG, WEBP, HEIC, HEIF or GIF.")
+                        }
                         val preparedBytes = if (mime == "text/plain" && sourceMime != mime) extractMeetingDocxText(bytes).toByteArray(Charsets.UTF_8) else bytes
                         if (preparedBytes.isEmpty()) throw IllegalStateException("The selected document contains no readable text.")
                         val attachmentDir = java.io.File(context.filesDir, "meeting_attachments")
@@ -96,13 +99,6 @@ fun MeetingModeScreen(onBack: () -> Unit) {
                             mime.startsWith("image/") -> "." + mime.substringAfter("/").replace("jpeg", "jpg")
                             else -> ".dat"
                         }
-                            ?: when {
-                                mime == "application/pdf" -> ".pdf"
-                                mime == "text/plain" -> ".txt"
-                                mime.contains("wordprocessingml") -> ".docx"
-                                mime.startsWith("image/") -> "." + mime.substringAfter("/")
-                                else -> ".dat"
-                            }
                         val storedFile = java.io.File(attachmentDir, java.util.UUID.randomUUID().toString() + extension)
                         storedFile.writeBytes(preparedBytes)
                         Triple(MediaItem(mimeType = mime, base64Data = Base64.encodeToString(preparedBytes, Base64.NO_WRAP), fileName = name), name, storedFile.absolutePath)
@@ -255,6 +251,8 @@ fun MeetingModeScreen(onBack: () -> Unit) {
                                                         "png" -> "image/png"
                                                         "jpg", "jpeg" -> "image/jpeg"
                                                         "webp" -> "image/webp"
+                                                        "heic" -> "image/heic"
+                                                        "heif" -> "image/heif"
                                                         "gif" -> "image/gif"
                                                         else -> "application/octet-stream"
                                                     }
