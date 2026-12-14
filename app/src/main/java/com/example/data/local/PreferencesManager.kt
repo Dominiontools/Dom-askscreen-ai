@@ -273,4 +273,12 @@ class PreferencesManager(context: Context) {
     var autoMonitorIntervalMs: Long
         get() = prefs.getLong(KEY_AUTO_MONITOR_INTERVAL, 2200L).coerceIn(1500L, 10000L)
         set(value) = prefs.edit().putLong(KEY_AUTO_MONITOR_INTERVAL, value.coerceIn(1500L, 10000L)).apply()
+
+    /** Separate local conversation stores for the general assistant and each floating workspace. */
+    fun getWorkspaceHistory(workspaceKey: String): String =
+        prefs.getString("workspace_history_${workspaceKey}", "[]") ?: "[]"
+
+    fun saveWorkspaceHistory(workspaceKey: String, serializedMessages: String) {
+        prefs.edit().putString("workspace_history_${workspaceKey}", serializedMessages).apply()
+    }
 }
