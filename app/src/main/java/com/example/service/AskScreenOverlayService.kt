@@ -1058,7 +1058,7 @@ class AskScreenOverlayService : Service() {
             }
         }
         val wordCount = merged.split(Regex("\\s+")).count { it.isNotBlank() }
-        liveCaptions.value = "Captured $wordCount words. Keep playing, or tap the microphone to finish."
+        liveCaptions.value = "Live transcript: " + merged.takeLast(240) + "  ·  $wordCount words captured"
         bubbleState.value = BubbleState.LISTENING_AUDIO
     }
 
