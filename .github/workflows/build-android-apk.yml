@@ -65,10 +65,33 @@ jobs:
           set -o pipefail
           if [ -f ./gradlew ]; then
             chmod +x ./gradlew
-            ./gradlew --no-daemon --stacktrace :app:testDebugUnitTest 2>&1 | tee unit-tests.log
+            GRADLE="./gradlew"
           else
-            gradle --no-daemon --stacktrace :app:testDebugUnitTest 2>&1 | tee unit-tests.log
+            GRADLE="gradle"
           fi
+          attempt=1
+          max_attempts=3
+          while [ "$attempt" -le "$max_attempts" ]; do
+            echo "Android test attempt $attempt/$max_attempts"
+            set +e
+            $GRADLE --no-daemon --stacktrace :app:testDebugUnitTest 2>&1 | tee "unit-tests-attempt-$attempt.log"
+            status=${PIPESTATUS[0]}
+            set -e
+            if [ "$status" -eq 0 ]; then
+              cp "unit-tests-attempt-$attempt.log" unit-tests.log
+              exit 0
+            fi
+            if ! grep -Eqi 'status code 429|status code 5[0-9][0-9]|Too Many Requests|Could not GET|Read timed out|Connection reset' "unit-tests-attempt-$attempt.log"; then
+              cp "unit-tests-attempt-$attempt.log" unit-tests.log
+              exit "$status"
+            fi
+            if [ "$attempt" -eq "$max_attempts" ]; then
+              cp "unit-tests-attempt-$attempt.log" unit-tests.log
+              exit "$status"
+            fi
+            sleep $((attempt * 20))
+            attempt=$((attempt + 1))
+          done
 
       - name: Ensure debug keystore exists
         shell: bash
