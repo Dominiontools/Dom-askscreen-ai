@@ -16,6 +16,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -54,6 +55,9 @@ fun FloatingAnswerWindow(
     messages: List<ChatMessage>,
     bubbleState: BubbleState,
     liveCaptions: String,
+    isTranscriptionActive: Boolean = false,
+    isTranscriptionPaused: Boolean = false,
+    onToggleTranscriptionPause: () -> Unit = {},
     isTtsSpeaking: Boolean,
     currentPreset: WindowSizePreset,
     onPresetChange: (WindowSizePreset) -> Unit,
@@ -328,9 +332,14 @@ fun FloatingAnswerWindow(
                             text = liveCaptions,
                             color = Color(0xFFFDE68A),
                             fontSize = 11.sp,
-                            maxLines = 2,
+                            maxLines = 3,
                             modifier = Modifier.weight(1f)
                         )
+                        if (isTranscriptionActive) {
+                            TextButton(onClick = onToggleTranscriptionPause) {
+                                Text(if (isTranscriptionPaused) "Resume" else "Pause", color = Color.White, fontSize = 11.sp)
+                            }
+                        }
                     }
                 }
             }
@@ -396,6 +405,7 @@ fun FloatingAnswerWindow(
             }
 
             // MESSAGE LIST (ANSWERS & QUESTIONS)
+            SelectionContainer {
             LazyColumn(
                 state = listState,
                 modifier = Modifier
@@ -443,6 +453,7 @@ fun FloatingAnswerWindow(
                         Toast.makeText(context, "Copied to clipboard", Toast.LENGTH_SHORT).show()
                     }, onExplain = { onExplainAnswer(msg.text) })
                 }
+            }
             }
 
             // INPUT ROW (VOICE + ATTACHMENT + TEXT + SEND)
