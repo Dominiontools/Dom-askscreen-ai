@@ -144,7 +144,7 @@ fun InterviewModeScreen(onBack: () -> Unit) {
                         OutlinedButton(onClick = { question = ""; answer = ""; activeSessionId = null }) { Text("Clear") }
                     }
                     val answerStyles = listOf(
-                        "Make natural" to "Rewrite the existing answer so it sounds natural, confident and conversational, as the candidate speaking. Keep the same facts and meaning. Do not add a greeting or commentary.",
+                        "Human" to "Rewrite the existing answer so it sounds natural, confident and conversational, as the candidate speaking. Keep the same facts and meaning. Do not add a greeting or commentary.",
                         "Shorten" to "Shorten the existing answer while preserving its most relevant truthful facts. Keep it easy to say aloud.",
                         "Match my CV" to "Revise the existing answer so every personal fact is supported by the user's saved CV. Remove unsupported claims; do not invent missing details.",
                         "Normal" to "Rewrite the existing answer in clear, straightforward professional language. Keep it first-person and factually unchanged.",
