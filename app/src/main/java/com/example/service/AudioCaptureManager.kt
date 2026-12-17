@@ -217,9 +217,15 @@ class AudioCaptureManager(private val context: Context) {
         restartRunnable?.let(mainHandler::removeCallbacks)
         restartRunnable = null
         mainHandler.post {
-            try { speechRecognizer?.cancel() } catch (_: Exception) { }
+            // Ask Android to finalize the current utterance before pausing. cancel()
+            // discards in-flight recognition and can lose the words spoken just before Pause.
+            try {
+                speechRecognizer?.stopListening()
+            } catch (_: Exception) {
+                // Keep the already-delivered transcript; resume can start a fresh request.
+            }
             _isListening.value = false
-            _liveCaptions.value = "Transcription paused. Resume when ready."
+            _liveCaptions.value = "Transcription paused. Your latest recognized words are saved."
         }
     }
 
