@@ -363,6 +363,7 @@ fun FloatingAnswerWindow(
                         "📸 Read Screen" to "READ_SCREEN",
                         "🎧 Listen" to "LISTEN_SCREEN",
                         "📋 Copy Answer" to "COPY_ANSWER",
+                        "❔ Ask about copied text" to "ASK_CLIPBOARD_TEXT",
                         "🗑️ Clear" to "CLEAR_CHAT"
                     )
                     "Meeting Assistant" -> listOf(
