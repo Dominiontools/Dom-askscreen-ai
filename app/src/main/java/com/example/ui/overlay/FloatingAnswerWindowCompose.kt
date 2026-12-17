@@ -346,7 +346,7 @@ fun FloatingAnswerWindow(
                 val chips = when (title) {
                     "Interview Copilot" -> listOf(
                         "🎯 Answer Question" to "INTERVIEW_ANSWER",
-                        "🗣️ Make Natural" to "INTERVIEW_NATURAL",
+                        "🗣️ Human" to "INTERVIEW_NATURAL",
                         "✂️ Shorten Answer" to "INTERVIEW_SHORTEN",
                         "📄 Match My CV" to "INTERVIEW_CV",
                         "💬 Normal" to "INTERVIEW_NORMAL",
