@@ -137,6 +137,8 @@ class AskScreenOverlayService : Service() {
     private val bubbleState = MutableStateFlow(BubbleState.IDLE)
     private val sessionMessages = MutableStateFlow<List<ChatMessage>>(emptyList())
     private val liveCaptions = MutableStateFlow("")
+    private val isTranscriptionActive = MutableStateFlow(false)
+    private val isTranscriptionPaused = MutableStateFlow(false)
     private val currentPreset = MutableStateFlow(WindowSizePreset.MEDIUM)
     private val floatingWorkspaceTitle = MutableStateFlow("Dominion Ask AI")
     private var activeFloatingWorkspaceKey = "general"
@@ -581,6 +583,8 @@ class AskScreenOverlayService : Service() {
                 val msgs by sessionMessages.collectAsState()
                 val bState by bubbleState.collectAsState()
                 val captions by liveCaptions.collectAsState()
+                val transcriptionActive by isTranscriptionActive.collectAsState()
+                val transcriptionPaused by isTranscriptionPaused.collectAsState()
                 val isSpeaking by ttsManager.isSpeaking.collectAsState()
                 val presetState by currentPreset.collectAsState()
                 val workspaceTitle by floatingWorkspaceTitle.collectAsState()
@@ -590,6 +594,9 @@ class AskScreenOverlayService : Service() {
                     messages = msgs,
                     bubbleState = bState,
                     liveCaptions = captions,
+                    isTranscriptionActive = transcriptionActive,
+                    isTranscriptionPaused = transcriptionPaused,
+                    onToggleTranscriptionPause = { toggleTranscriptionPause() },
                     isTtsSpeaking = isSpeaking,
                     currentPreset = presetState,
                     onPresetChange = { newPreset ->
@@ -1157,6 +1164,20 @@ Instructions:
         }
     }
 
+    private fun toggleTranscriptionPause() {
+        if (listeningSessionType != QueryType.TRANSCRIPTION || listeningSessionFinalizing) return
+        if (isTranscriptionPaused.value) {
+            audioCaptureManager.resumeContinuousListening()
+            isTranscriptionPaused.value = false
+            bubbleState.value = BubbleState.LISTENING_AUDIO
+            liveCaptions.value = "Offline transcription resumed."
+        } else {
+            audioCaptureManager.pauseContinuousListening()
+            isTranscriptionPaused.value = true
+            liveCaptions.value = "Transcription paused. Your captured words are being kept."
+        }
+    }
+
     fun startListenAudioAction() {
         if (!enableMicrophoneForegroundType()) return
         serviceScope.launch {
@@ -1183,6 +1204,8 @@ Instructions:
      */
     fun startTranscribeAudioAction() {
         if (!enableMicrophoneForegroundType()) return
+        isTranscriptionActive.value = true
+        isTranscriptionPaused.value = false
         serviceScope.launch {
             beginListeningSession(QueryType.TRANSCRIPTION)
             bubbleState.value = BubbleState.LISTENING_AUDIO
@@ -1209,6 +1232,8 @@ Instructions:
      */
     private fun finishTranscriptionSession() {
         if (listeningSessionFinalizing) return
+        isTranscriptionActive.value = false
+        isTranscriptionPaused.value = false
         if (listeningSessionType != QueryType.TRANSCRIPTION) {
             audioCaptureManager.stopListening()
             disableMicrophoneForegroundType()
