@@ -1509,6 +1509,24 @@ Instructions:
             "MEETING_DECISIONS" -> sendFollowUpQuestion("Extract only explicit decisions from the meeting transcript in this session. If there are none, say none were stated.")
             "MEETING_ACTIONS" -> sendFollowUpQuestion("Extract action items from the meeting transcript in this session. Include owner and due date only when explicitly stated; otherwise write Not stated.")
             "MEETING_EMAIL" -> sendFollowUpQuestion("Draft a concise professional follow-up email based only on the meeting transcript in this session. Do not invent commitments, owners, or dates.")
+            "ASK_CLIPBOARD_TEXT" -> {
+                val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                val selectedText = clipboard.primaryClip
+                    ?.takeIf { it.itemCount > 0 }
+                    ?.getItemAt(0)
+                    ?.coerceToText(this)
+                    ?.toString()
+                    ?.trim()
+                    ?.take(8000)
+                    .orEmpty()
+                if (selectedText.isBlank()) {
+                    Toast.makeText(this, "Select and copy text first, then tap Ask about copied text.", Toast.LENGTH_LONG).show()
+                } else {
+                    sendFollowUpQuestion(
+                        "Answer my question about this user-selected text. Explain only what the selected text says; do not invent context. Selected text:\\n\\n$selectedText"
+                    )
+                }
+            }
             "COPY_ANSWER" -> {
                 val lastAnswer = sessionMessages.value.lastOrNull { it.role == "model" }?.text
                 if (!lastAnswer.isNullOrEmpty()) {
