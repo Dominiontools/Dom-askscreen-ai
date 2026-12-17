@@ -78,16 +78,34 @@ fun MeetingModeScreen(onBack: () -> Unit) {
                             ?: throw IllegalStateException("The selected file could not be opened.")
                         if (bytes.isEmpty()) throw IllegalStateException("The selected file is empty.")
                         if (bytes.size > 10 * 1024 * 1024) throw IllegalStateException("Each meeting attachment must be 10 MB or smaller.")
-                        val sourceMime = context.contentResolver.getType(uri) ?: "application/octet-stream"
                         val name = context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
                             if (cursor.moveToFirst()) cursor.getString(0) else null
                         } ?: uri.lastPathSegment ?: "meeting-attachment"
-                        // DOCX is converted to plain text on-device because the backend accepts text, PDF and images, not raw DOCX.
-                        val mime = if (sourceMime == "application/vnd.openxmlformats-officedocument.wordprocessingml.document") "text/plain" else sourceMime
-                        if (mime.startsWith("image/") && mime !in setOf("image/png", "image/jpeg", "image/webp", "image/heic", "image/heif", "image/gif")) {
-                            throw IllegalStateException("This image format is not supported. Please use PNG, JPG, WEBP, HEIC, HEIF or GIF.")
+                        // Some Android document providers report DOCX as application/octet-stream.
+                        // Use the filename extension as a fallback so valid Word files still work.
+                        val extension = name.substringAfterLast('.', "").lowercase()
+                        val detectedMime = context.contentResolver.getType(uri)?.lowercase().orEmpty()
+                        val docxMime = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+                        val sourceMime = when {
+                            detectedMime == docxMime || extension == "docx" -> docxMime
+                            detectedMime.isNotBlank() && detectedMime != "application/octet-stream" -> detectedMime
+                            extension == "pdf" -> "application/pdf"
+                            extension == "txt" -> "text/plain"
+                            extension == "png" -> "image/png"
+                            extension in setOf("jpg", "jpeg") -> "image/jpeg"
+                            extension == "webp" -> "image/webp"
+                            extension == "heic" -> "image/heic"
+                            extension == "heif" -> "image/heif"
+                            extension == "gif" -> "image/gif"
+                            else -> detectedMime.ifBlank { "application/octet-stream" }
                         }
-                        val preparedBytes = if (mime == "text/plain" && sourceMime != mime) extractMeetingDocxText(bytes).toByteArray(Charsets.UTF_8) else bytes
+                        // DOCX is converted to plain text on-device because the backend accepts text, PDF and images, not raw DOCX.
+                        val mime = if (sourceMime == docxMime) "text/plain" else sourceMime
+                        val supportedMimes = setOf("application/pdf", "text/plain", "image/png", "image/jpeg", "image/webp", "image/heic", "image/heif", "image/gif")
+                        if (mime !in supportedMimes) {
+                            throw IllegalStateException("Unsupported file type. Please use PDF, TXT, DOCX, PNG, JPG, WEBP, HEIC, HEIF or GIF.")
+                        }
+                        val preparedBytes = if (sourceMime == docxMime) extractMeetingDocxText(bytes).toByteArray(Charsets.UTF_8) else bytes
                         if (preparedBytes.isEmpty()) throw IllegalStateException("The selected document contains no readable text.")
                         val attachmentDir = java.io.File(context.filesDir, "meeting_attachments")
                         if (!attachmentDir.exists() && !attachmentDir.mkdirs()) {
