@@ -1398,7 +1398,7 @@ Instructions:
                 listeningSessionSegments.joinToString(" ").ifBlank { lastCompletedMeetingTranscript }.take(24000)
             } else ""
             val contextualPrompt = if (meetingTranscript.isNotBlank()) {
-                "$text\\n\\nMEETING TRANSCRIPT CONTEXT:\\n$meetingTranscript\\n\\nUse only the transcript above; do not invent facts or commitments."
+                "$text\n\nMEETING TRANSCRIPT CONTEXT:\n$meetingTranscript\n\nUse only the transcript above; do not invent facts or commitments."
             } else text
 
             val result = repository.askScreenAi(
