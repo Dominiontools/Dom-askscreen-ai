@@ -357,6 +357,7 @@ fun FloatingAnswerWindow(
                         "🗑️ Clear" to "CLEAR_CHAT"
                     )
                     "Meeting Assistant" -> listOf(
+                        "💬 Suggest a reply" to "MEETING_SUGGEST",
                         "📝 Summarize Meeting" to "MEETING_SUMMARY",
                         "⚖️ Extract Decisions" to "MEETING_DECISIONS",
                         "✅ Action Items" to "MEETING_ACTIONS",
