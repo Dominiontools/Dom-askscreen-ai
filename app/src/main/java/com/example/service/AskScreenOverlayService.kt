@@ -1523,7 +1523,7 @@ Instructions:
                     Toast.makeText(this, "Select and copy text first, then tap Ask about copied text.", Toast.LENGTH_LONG).show()
                 } else {
                     sendFollowUpQuestion(
-                        "Answer my question about this user-selected text. Explain only what the selected text says; do not invent context. Selected text:\\n\\n$selectedText"
+                        "Answer my question about this user-selected text. Explain only what the selected text says; do not invent context. Selected text:\n\n$selectedText"
                     )
                 }
             }
