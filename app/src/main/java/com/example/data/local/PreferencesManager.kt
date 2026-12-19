@@ -6,6 +6,7 @@ import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
 import com.example.data.model.WindowSizePreset
+import com.google.firebase.auth.FirebaseAuth
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.Dispatchers
@@ -258,8 +259,14 @@ class PreferencesManager(context: Context) {
 
     /** CV text saved separately for Capilo; never replaces the uploaded Specific Task CV. */
     var capiloCvText: String
-        get() = prefs.getString(KEY_CAPILO_CV_TEXT, "") ?: ""
-        set(value) = prefs.edit().putString(KEY_CAPILO_CV_TEXT, value.trim()).apply()
+        get() {
+            val accountKey = FirebaseAuth.getInstance().currentUser?.uid ?: "guest"
+            return prefs.getString("${KEY_CAPILO_CV_TEXT}_${accountKey}", "") ?: ""
+        }
+        set(value) {
+            val accountKey = FirebaseAuth.getInstance().currentUser?.uid ?: "guest"
+            prefs.edit().putString("${KEY_CAPILO_CV_TEXT}_${accountKey}", value.trim()).apply()
+        }
 
     /** Visible Mode shows assistant overlays; Invisible Mode hides overlays but never Android's foreground notification or privacy indicators. */
     var isInterfaceVisible: Boolean
