@@ -51,6 +51,7 @@ class PreferencesManager(context: Context) {
         private const val KEY_SPECIFIC_TASK_ENABLED = "specific_task_enabled"
         private const val KEY_SPECIFIC_TASK_TEXT = "specific_task_text"
         private const val KEY_CV_DOCUMENT_URI = "cv_document_uri"
+        private const val KEY_CAPILO_CV_TEXT = "capilo_cv_text"
         private const val KEY_INTERFACE_VISIBLE = "interface_visible"
         private const val ADMIN_SESSION_KEY_ALIAS = "askscreen_admin_session_aes"
         private const val ADMIN_SESSION_IV = "admin_session_iv"
@@ -254,6 +255,11 @@ class PreferencesManager(context: Context) {
     var specificTaskInstructions: String
         get() = prefs.getString(KEY_SPECIFIC_TASK_TEXT, "") ?: ""
         set(value) { prefs.edit().putString(KEY_SPECIFIC_TASK_TEXT, value).apply(); _specificTaskInstructionsFlow.value = value }
+
+    /** CV text saved separately for Capilo; never replaces the uploaded Specific Task CV. */
+    var capiloCvText: String
+        get() = prefs.getString(KEY_CAPILO_CV_TEXT, "") ?: ""
+        set(value) = prefs.edit().putString(KEY_CAPILO_CV_TEXT, value.trim()).apply()
 
     /** Visible Mode shows assistant overlays; Invisible Mode hides overlays but never Android's foreground notification or privacy indicators. */
     var isInterfaceVisible: Boolean
