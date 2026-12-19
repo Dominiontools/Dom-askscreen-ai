@@ -1020,7 +1020,7 @@ class AskScreenOverlayService : Service() {
         listeningSessionFrames.clear()
         listeningSessionSegments.clear()
         listeningSessionType = type
-        if (activeFloatingWorkspaceKey == "meeting" && type == QueryType.AUDIO) {
+        if (activeFloatingWorkspaceKey in setOf("meeting", "capilo") && type == QueryType.AUDIO) {
             lastCompletedMeetingTranscript = ""
         }
         listeningSessionFinalizing = false
@@ -1094,7 +1094,7 @@ class AskScreenOverlayService : Service() {
             delay(1600)
             val type = listeningSessionType ?: QueryType.AUDIO
             val transcript = listeningSessionSegments.joinToString(" ").trim()
-            if (activeFloatingWorkspaceKey == "meeting" && type == QueryType.AUDIO) {
+            if (activeFloatingWorkspaceKey in setOf("meeting", "capilo") && type == QueryType.AUDIO) {
                 lastCompletedMeetingTranscript = transcript
             }
             val frames = listeningSessionFrames.toList()
@@ -1422,7 +1422,7 @@ Instructions:
             bubbleState.value = BubbleState.PROCESSING_AI
             val userMsg = ChatMessage(role = "user", text = text, queryType = queryType)
             sessionMessages.value = sessionMessages.value + userMsg
-            val meetingTranscript = if (activeFloatingWorkspaceKey == "meeting") {
+            val meetingTranscript = if (activeFloatingWorkspaceKey in setOf("meeting", "capilo")) {
                 listeningSessionSegments.joinToString(" ").ifBlank { lastCompletedMeetingTranscript }.take(24000)
             } else ""
             val capiloCv = prefs.capiloCvText
