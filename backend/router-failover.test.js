@@ -16,7 +16,7 @@ async function run() {
     'GEMINI_API_KEY', 'GEMINI_API_KEY2', 'GEMINI_API_KEY3',
     'GEMINI_API_KEY_4', 'GEMINI_API_KEY_5', 'GEMINI_API_KEY_6',
     'CLOUDFLARE_API_TOKEN', 'CLOUDFLARE_API_KEY', 'CLOUDFLARE_ACCOUNT_ID',
-    'CLOUDFLARE_MODEL', 'CLOUDFLARE_VISION_MODEL',
+    'CLOUDFLARE_MODEL', 'CLOUDFLARE_VISION_MODEL', 'ENABLE_CLOUDFLARE_AI',
     'OPENROUTER_API_KEY', 'GROQ_API_KEY', 'COHERE_API_KEY',
     'NVIDIA_API_KEY', 'ZAI_API_KEY', 'CUSTOM1_API_KEY',
     'CUSTOM1_BASE_URL', 'CUSTOM1_MODEL'
@@ -31,6 +31,7 @@ async function run() {
   process.env.GEMINI_API_KEY_5 = 'test-gemini-key-5';
   process.env.GEMINI_API_KEY_6 = 'test-gemini-key-6';
   process.env.CLOUDFLARE_API_TOKEN = 'test-cloudflare-token';
+  delete process.env.ENABLE_CLOUDFLARE_AI;
   process.env.GROQ_API_KEY = 'test-groq-key';
   process.env.CLOUDFLARE_ACCOUNT_ID = 'test-cloudflare-account';
   delete process.env.CLOUDFLARE_API_KEY;
@@ -44,16 +45,16 @@ async function run() {
   try {
     const image = { mimeType: 'image/jpeg', data: Buffer.from('test image').toString('base64') };
     const imageProviders = _test.getProviders({ images: [image], files: [], audio: null });
-    assert.deepEqual(imageProviders.map(p => p.name), ['Cloudflare', 'Gemini', 'Groq']);
+    assert.deepEqual(imageProviders.map(p => p.name), ['Gemini', 'Groq']);
     assert.equal(imageProviders[0].model, '@cf/mistralai/mistral-small-3.1-24b-instruct');
     assert.equal(imageProviders[2].model, 'qwen/qwen3.8-27b');
     const textProviders = _test.getProviders({ images: [], files: [], audio: null });
-    assert.deepEqual(textProviders.map(p => p.name), ['Cloudflare', 'Gemini', 'Groq']);
+    assert.deepEqual(textProviders.map(p => p.name), ['Gemini', 'Groq']);
     assert.equal(textProviders[0].model, '@cf/mistralai/mistral-small-3.1-24b-instruct');
     assert.equal(textProviders[2].model, 'qwen/qwen3.8-27b');
     const pdfProviders = _test.getProviders({ images: [], files: [{ mimeType: 'application/pdf', data: 'cGRm' }], audio: null });
     assert.deepEqual(pdfProviders.map(p => p.name), ['Gemini']);
-    console.log('PASS Cloudflare is primary, Gemini is fallback, and Groq remains an additional fallback; PDF/audio uses Gemini');
+    console.log('PASS paid Cloudflare is disabled by default; Gemini and Groq remain available, PDF/audio uses Gemini');
 
     // Isolate the Gemini key-rotation test from the two non-Google providers.
     delete process.env.GROQ_API_KEY;
@@ -85,6 +86,7 @@ async function run() {
     process.env.GROQ_API_KEY = 'test-groq-key';
     process.env.CLOUDFLARE_API_TOKEN = 'test-cloudflare-token';
     process.env.CLOUDFLARE_ACCOUNT_ID = 'test-cloudflare-account';
+    process.env.ENABLE_CLOUDFLARE_AI = 'true';
     let cloudflareTextCalls = 0;
     global.fetch = async (url, options) => {
       assert.ok(String(url).includes('api.cloudflare.com'));
