@@ -52,6 +52,7 @@ fun MeetingModeScreen(onBack: () -> Unit, workspaceKey: String = "meeting", disp
     val audio = remember { AudioCaptureManager(context.applicationContext) }
     val listening by audio.isListening.collectAsState()
     var transcript by remember { mutableStateOf("") }
+    var meetingQuestion by remember { mutableStateOf("") }
     var output by remember { mutableStateOf("") }
     var activeSessionId by remember { mutableStateOf<String?>(null) }
     var outputKind by remember { mutableStateOf("Meeting notes") }
@@ -161,9 +162,11 @@ fun MeetingModeScreen(onBack: () -> Unit, workspaceKey: String = "meeting", disp
             val instruction = when (kind) {
                 "Decisions & actions" -> "Extract only explicit decisions, action items, owners and deadlines. Mark missing owners or dates as Not stated."
                 "Follow-up email" -> "Draft a professional follow-up email based only on this transcript and attached meeting materials. Do not invent attendees, promises, dates or decisions."
+                "Suggested reply" -> "Suggest one concise, natural response I could say next in this meeting. Use only the transcript and attached context. Do not invent facts, promises, decisions, owners or dates."
+                "Ask about meeting" -> "Answer the user's question using only the captured meeting transcript and attached context. If the answer is not present, say that it is not stated."
                 else -> "Create structured meeting minutes with summary, discussion points, decisions, action items, owners and deadlines. Mark anything not stated as Not stated."
             }
-            val prompt = "MEETING MODE. $instruction\nDo not invent details. Treat attached files as meeting context, not as proof of anything absent from the materials. Transcript and notes:\n$transcript"
+            val prompt = "MEETING MODE. $instruction\nDo not invent details. Treat attached files as meeting context, not as proof of anything absent from the materials. Transcript and notes:\n$transcript" + if (kind == "Ask about meeting") "\nUser question: $meetingQuestion" else ""
             val result = AskScreenApp.instance.repository.askScreenAi(prompt, QueryType.TRANSCRIPTION, files = attachedFiles)
             result.onSuccess {
                 output = it
@@ -221,7 +224,12 @@ fun MeetingModeScreen(onBack: () -> Unit, workspaceKey: String = "meeting", disp
                 }) { Icon(Icons.Default.Close, "Remove attachment", tint = Slate400) }
             }
         }
-        Button(onClick = { generate("Meeting notes") }, enabled = (transcript.isNotBlank() || attachedFiles.isNotEmpty()) && !busy, modifier = Modifier.fillMaxWidth()) { Text(if (busy) "Processing…" else "Create meeting summary") }
+        if (workspaceKey == "capilo") {
+                OutlinedButton(onClick = { generate("Suggested reply") }, enabled = transcript.isNotBlank() && !busy, modifier = Modifier.fillMaxWidth()) { Text("Suggest a reply from the live transcript") }
+                OutlinedTextField(value = meetingQuestion, onValueChange = { meetingQuestion = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Ask Capilo about this meeting") }, placeholder = { Text("What did we agree? Who owns the next step?") }, minLines = 2)
+                OutlinedButton(onClick = { generate("Ask about meeting") }, enabled = transcript.isNotBlank() && meetingQuestion.isNotBlank() && !busy, modifier = Modifier.fillMaxWidth()) { Text("Ask about meeting") }
+            }
+            Button(onClick = { generate("Meeting notes") }, enabled = (transcript.isNotBlank() || attachedFiles.isNotEmpty()) && !busy, modifier = Modifier.fillMaxWidth()) { Text(if (busy) "Processing…" else "Create meeting summary") }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(onClick = { generate("Decisions & actions") }, enabled = (transcript.isNotBlank() || attachedFiles.isNotEmpty()) && !busy, modifier = Modifier.weight(1f)) { Text("Decisions & actions") }
             OutlinedButton(onClick = { generate("Follow-up email") }, enabled = (transcript.isNotBlank() || attachedFiles.isNotEmpty()) && !busy, modifier = Modifier.weight(1f)) { Text("Follow-up email") }
