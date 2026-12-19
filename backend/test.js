@@ -36,6 +36,8 @@ async function run() {
   };
   process.env.CLOUDFLARE_API_TOKEN = 'test-cloudflare-token';
   process.env.CLOUDFLARE_ACCOUNT_ID = 'test-cloudflare-account';
+  // Provider integration tests explicitly opt in; production remains disabled by default.
+  process.env.ENABLE_CLOUDFLARE_AI = 'true';
   process.env.GROQ_API_KEY = 'test-groq-key';
   delete process.env.CLOUDFLARE_API_KEY;
   delete process.env.GEMINI_API_KEY;
