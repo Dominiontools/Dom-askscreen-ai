@@ -46,12 +46,12 @@ async function run() {
     const image = { mimeType: 'image/jpeg', data: Buffer.from('test image').toString('base64') };
     const imageProviders = _test.getProviders({ images: [image], files: [], audio: null });
     assert.deepEqual(imageProviders.map(p => p.name), ['Gemini', 'Groq']);
-    assert.equal(imageProviders[0].model, '@cf/mistralai/mistral-small-3.1-24b-instruct');
-    assert.equal(imageProviders[2].model, 'qwen/qwen3.8-27b');
+    assert.equal(imageProviders[0].model, process.env.GEMINI_MODEL || 'gemini-3.8-flash');
+    assert.equal(imageProviders[1].model, 'qwen/qwen3.8-27b');
     const textProviders = _test.getProviders({ images: [], files: [], audio: null });
     assert.deepEqual(textProviders.map(p => p.name), ['Gemini', 'Groq']);
-    assert.equal(textProviders[0].model, '@cf/mistralai/mistral-small-3.1-24b-instruct');
-    assert.equal(textProviders[2].model, 'qwen/qwen3.8-27b');
+    assert.equal(textProviders[0].model, process.env.GEMINI_MODEL || 'gemini-3.8-flash');
+    assert.equal(textProviders[1].model, 'qwen/qwen3.8-27b');
     const pdfProviders = _test.getProviders({ images: [], files: [{ mimeType: 'application/pdf', data: 'cGRm' }], audio: null });
     assert.deepEqual(pdfProviders.map(p => p.name), ['Gemini']);
     console.log('PASS paid Cloudflare is disabled by default; Gemini and Groq remain available, PDF/audio uses Gemini');
