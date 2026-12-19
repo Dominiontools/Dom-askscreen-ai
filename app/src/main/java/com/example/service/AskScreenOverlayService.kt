@@ -370,6 +370,7 @@ class AskScreenOverlayService : Service() {
     private fun workspaceKeyForTitle(title: String): String = when (title) {
         "Interview Copilot" -> "interview"
         "Meeting Assistant" -> "meeting"
+        "Capilo" -> "capilo"
         else -> "general"
     }
 
@@ -635,6 +636,7 @@ class AskScreenOverlayService : Service() {
                         val caption = when (workspace) {
                             "Interview Copilot" -> "Interview Copilot: ask an interview question or use the microphone. Answers should stay grounded in your saved CV."
                             "Meeting Assistant" -> "Meeting Assistant: capture the meeting, then stop listening to analyse the transcript."
+                            "Capilo" -> "Capilo: live offline transcription, meeting notes, suggested replies, decisions and action items."
                             else -> "Dominion Ask AI: read your screen, listen, transcribe, or ask a question."
                         }
                         switchFloatingWorkspace(workspace, caption)
@@ -1509,6 +1511,12 @@ Instructions:
             "MEETING_DECISIONS" -> sendFollowUpQuestion("Extract only explicit decisions from the meeting transcript in this session. If there are none, say none were stated.")
             "MEETING_ACTIONS" -> sendFollowUpQuestion("Extract action items from the meeting transcript in this session. Include owner and due date only when explicitly stated; otherwise write Not stated.")
             "MEETING_EMAIL" -> sendFollowUpQuestion("Draft a concise professional follow-up email based only on the meeting transcript in this session. Do not invent commitments, owners, or dates.")
+            "CAPILO_TRANSCRIBE" -> startTranscribeAudioAction()
+            "CAPILO_SUGGEST" -> handleQuickChipAction("MEETING_SUGGEST")
+            "CAPILO_SUMMARY" -> handleQuickChipAction("MEETING_SUMMARY")
+            "CAPILO_DECISIONS" -> handleQuickChipAction("MEETING_DECISIONS")
+            "CAPILO_ACTIONS" -> handleQuickChipAction("MEETING_ACTIONS")
+            "CAPILO_EMAIL" -> handleQuickChipAction("MEETING_EMAIL")
             "ASK_CLIPBOARD_TEXT" -> {
                 val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                 val selectedText = clipboard.primaryClip
