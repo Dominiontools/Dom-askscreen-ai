@@ -1505,11 +1505,37 @@ Instructions:
             "MEETING_ACTIONS" -> sendFollowUpQuestion("Extract action items from the meeting transcript in this session. Include owner and due date only when explicitly stated; otherwise write Not stated.")
             "MEETING_EMAIL" -> sendFollowUpQuestion("Draft a concise professional follow-up email based only on the meeting transcript in this session. Do not invent commitments, owners, or dates.")
             "CAPILO_TRANSCRIBE" -> startTranscribeAudioAction()
-            "CAPILO_SUGGEST" -> handleQuickChipAction("MEETING_SUGGEST")
-            "CAPILO_SUMMARY" -> handleQuickChipAction("MEETING_SUMMARY")
-            "CAPILO_DECISIONS" -> handleQuickChipAction("MEETING_DECISIONS")
-            "CAPILO_ACTIONS" -> handleQuickChipAction("MEETING_ACTIONS")
-            "CAPILO_EMAIL" -> handleQuickChipAction("MEETING_EMAIL")
+            "CAPILO_SUGGEST" -> {
+                val transcript = listeningSessionSegments.joinToString(" ").ifBlank { lastCompletedMeetingTranscript }
+                val context = transcript.ifBlank { sessionMessages.value.lastOrNull { it.role == "user" }?.text.orEmpty() }
+                if (context.isBlank()) {
+                    Toast.makeText(this, "Share text or start a recording first.", Toast.LENGTH_SHORT).show()
+                } else {
+                    sendFollowUpQuestion("Using only the context below, suggest one concise, natural next response. Do not invent facts or commitments.\\n\\n$context")
+                }
+            }
+            "CAPILO_SUMMARY" -> {
+                val context = listeningSessionSegments.joinToString(" ").ifBlank { lastCompletedMeetingTranscript }
+                if (context.isBlank()) sendFollowUpQuestion("Summarize the user's latest provided content or the current conversation. Keep the key points, decisions and open questions separate. Do not invent details.")
+                else sendFollowUpQuestion("Summarize this captured content. Separate key points, decisions and open questions. Do not invent details.\\n\\n$context")
+            }
+            "CAPILO_DECISIONS" -> {
+                val context = listeningSessionSegments.joinToString(" ").ifBlank { lastCompletedMeetingTranscript }
+                if (context.isBlank()) sendFollowUpQuestion("Extract only explicit decisions from the latest content in this Capilo workspace. If none are stated, say so. Do not infer decisions.")
+                else sendFollowUpQuestion("Extract only explicit decisions from this content. If none are stated, say so. Do not infer decisions.\\n\\n$context")
+            }
+            "CAPILO_ACTIONS" -> {
+                val context = listeningSessionSegments.joinToString(" ").ifBlank { lastCompletedMeetingTranscript }
+                if (context.isBlank()) sendFollowUpQuestion("Extract actionable tasks from the latest content in this Capilo workspace. Include an owner or deadline only if explicitly stated; otherwise write Not stated.")
+                else sendFollowUpQuestion("Extract actionable tasks from this content. Include an owner or deadline only if explicitly stated; otherwise write Not stated.\\n\\n$context")
+            }
+            "CAPILO_EMAIL" -> {
+                val context = listeningSessionSegments.joinToString(" ").ifBlank { lastCompletedMeetingTranscript }
+                if (context.isBlank()) sendFollowUpQuestion("Draft a concise professional email based on the latest content in this Capilo workspace. Do not invent facts, promises or dates.")
+                else sendFollowUpQuestion("Draft a concise professional email based only on this content. Do not invent facts, promises or dates.\\n\\n$context")
+            }
+            "CAPILO_REWRITE" -> reviseLatestInterviewAnswer("Rewrite the latest answer in clear, natural, polished language. Preserve its meaning and all factual claims; do not add unsupported details.")
+            "CAPILO_EXPLAIN" -> sendFollowUpQuestion("Explain the latest content in simple everyday language. Define any difficult terms and use a short example only if it follows from the content.")
             "ASK_CLIPBOARD_TEXT" -> {
                 val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                 val selectedText = clipboard.primaryClip
