@@ -1138,11 +1138,17 @@ Instructions:
 - Do not expose a raw transcript in the final response.
 """.trimIndent()
                 liveCaptions.value = "Analysing the complete $wordCount-word session..."
+                val capiloCv = if (activeFloatingWorkspaceKey == "capilo") prefs.capiloCvText else ""
+                val finalPrompt = if (capiloCv.isNotBlank()) {
+                    prompt + "\n\nSAVED CAPILO TEXT CV:\n" + capiloCv.take(16000) +
+                        "\nUse this CV only for questions about the user's own background, qualifications or experience. Answer in first person when appropriate. Never invent personal facts."
+                } else prompt
                 val result = repository.askScreenAi(
-                    prompt = prompt,
+                    prompt = finalPrompt,
                     queryType = type,
                     images = frames,
-                    chatHistory = sessionMessages.value
+                    chatHistory = sessionMessages.value,
+                    includeUploadedCv = activeFloatingWorkspaceKey != "capilo"
                 )
                 result.onSuccess { answer ->
                     sessionMessages.value = sessionMessages.value + ChatMessage(
