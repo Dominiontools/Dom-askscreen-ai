@@ -68,6 +68,19 @@ fun MeetingModeScreen(onBack: () -> Unit, workspaceKey: String = "meeting", disp
     var historySearch by remember { mutableStateOf("") }
     val scope = rememberCoroutineScope()
     DisposableEffect(audio) { onDispose { audio.destroy() } }
+    LaunchedEffect(transcript, output, workspaceKey) {
+        if (transcript.isNotBlank()) {
+            kotlinx.coroutines.delay(700)
+            activeSessionId = WorkspaceSessionStore.save(
+                context, workspaceKey, if (workspaceKey == "capilo") "Capilo transcript" else "Meeting transcript",
+                transcript, output,
+                attachmentNames.joinToString("\n"),
+                sessionId = activeSessionId,
+                attachmentPaths = attachmentPaths.joinToString("\n")
+            )
+            savedSessions = WorkspaceSessionStore.load(context, workspaceKey)
+        }
+    }
 
     val micPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) { transcriptionPaused = false; audio.startContinuousListening(languageTag = prefs.audioLanguageTag, onFatalError = { error = it }, onResult = { heard -> transcript = listOf(transcript, heard).filter { it.isNotBlank() }.joinToString(" ") }) }
@@ -158,7 +171,7 @@ fun MeetingModeScreen(onBack: () -> Unit, workspaceKey: String = "meeting", disp
     }
     fun generate(kind: String) {
         scope.launch {
-            busy = true; error = ""; output = ""; outputKind = kind; activeSessionId = null
+            busy = true; error = ""; output = ""; outputKind = kind
             val instruction = when (kind) {
                 "Decisions & actions" -> "Extract only explicit decisions, action items, owners and deadlines. Mark missing owners or dates as Not stated."
                 "Follow-up email" -> "Draft a professional follow-up email based only on this transcript and attached meeting materials. Do not invent attendees, promises, dates or decisions."
@@ -202,7 +215,12 @@ fun MeetingModeScreen(onBack: () -> Unit, workspaceKey: String = "meeting", disp
                 }
             }
         }
-        OutlinedTextField(transcript, { transcript = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Meeting transcript / notes") }, placeholder = { Text("Transcript appears here. You can also paste or edit notes…") }, minLines = 6)
+        OutlinedTextField(transcript, { transcript = it }, modifier = Modifier.fillMaxWidth(), label = { Text(if (workspaceKey == "capilo") "Live transcript / notes (auto-saved)" else "Meeting transcript / notes") }, placeholder = { Text("Transcript appears here. You can also paste or edit notes…") }, minLines = 6)
+        Row(horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth()) {
+            TextButton(onClick = { clipboard.setText(AnnotatedString(transcript)); Toast.makeText(context, "Transcript copied", Toast.LENGTH_SHORT).show() }, enabled = transcript.isNotBlank()) {
+                Icon(Icons.Default.ContentCopy, null); Text("Copy transcript")
+            }
+        }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(onClick = { attachmentPicker.launch(arrayOf("image/*", "application/pdf", "text/plain", "application/vnd.openxmlformats-officedocument.wordprocessingml.document")) }, enabled = !busy) {
                 Icon(Icons.Default.AttachFile, null); Text("Add document / screenshot")
