@@ -36,6 +36,8 @@ import androidx.compose.ui.unit.sp
 import com.example.ui.screens.AccountScreen
 import com.example.ui.screens.AdminScreen
 import com.example.ui.screens.HistoryScreen
+import com.example.ui.screens.InterviewModeScreen
+import com.example.ui.screens.MeetingModeScreen
 import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.SettingsScreen
 import com.example.ui.screens.SupportScreen
@@ -73,6 +75,8 @@ class MainActivity : ComponentActivity() {
                 var selectedTab by remember { currentSelectedTab }
                 var showAdminScreen by remember { mutableStateOf(false) }
                 var showSupportScreen by remember { mutableStateOf(false) }
+                var showInterviewMode by remember { mutableStateOf(false) }
+                var showMeetingMode by remember { mutableStateOf(false) }
                 var availableUpdate by remember { mutableStateOf<Map<String, String>?>(null) }
                 var updateBusy by remember { mutableStateOf(false) }
                 var updateError by remember { mutableStateOf<String?>(null) }
@@ -109,6 +113,10 @@ class MainActivity : ComponentActivity() {
                     AdminScreen(onBack = { showAdminScreen = false })
                 } else if (showSupportScreen) {
                     SupportScreen(onBack = { showSupportScreen = false })
+                } else if (showInterviewMode) {
+                    InterviewModeScreen(onBack = { showInterviewMode = false })
+                } else if (showMeetingMode) {
+                    MeetingModeScreen(onBack = { showMeetingMode = false })
                 } else {
                     Scaffold(
                         modifier = Modifier.fillMaxSize(),
@@ -144,7 +152,9 @@ class MainActivity : ComponentActivity() {
                             when (selectedTab) {
                                 NavigationTab.HOME -> HomeScreen(
                                     onNavigateToUpload = { selectedTab = NavigationTab.UPLOAD },
-                                    onNavigateToSettings = { selectedTab = NavigationTab.SETTINGS }
+                                    onNavigateToSettings = { selectedTab = NavigationTab.SETTINGS },
+                                    onOpenInterviewMode = { showInterviewMode = true },
+                                    onOpenMeetingMode = { showMeetingMode = true }
                                 )
                                 NavigationTab.UPLOAD -> UploadScreen()
                                 NavigationTab.WORK -> WorkCentreScreen()
