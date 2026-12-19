@@ -1443,7 +1443,8 @@ Instructions:
             val result = repository.askScreenAi(
                 prompt = contextualPrompt,
                 queryType = queryType,
-                chatHistory = sessionMessages.value
+                chatHistory = sessionMessages.value,
+                includeUploadedCv = activeFloatingWorkspaceKey != "capilo"
             )
 
             result.onSuccess { answer ->
@@ -1480,7 +1481,8 @@ Instructions:
             val result = repository.askScreenAi(
                 prompt = prompt,
                 queryType = QueryType.TEXT,
-                chatHistory = snapshot.take(answerIndex)
+                chatHistory = snapshot.take(answerIndex),
+                includeUploadedCv = activeFloatingWorkspaceKey != "capilo"
             )
             result.onSuccess { revised ->
                 val current = sessionMessages.value.toMutableList()
