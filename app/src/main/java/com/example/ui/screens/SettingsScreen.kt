@@ -71,7 +71,7 @@ fun SettingsScreen() {
             runCatching { context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
             cvDocumentUri = uri.toString()
             prefs.cvDocumentUri = cvDocumentUri
-            Toast.makeText(context, "CV document saved in Settings.", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, "Specific Task CV saved in Settings.", Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -198,8 +198,8 @@ fun SettingsScreen() {
         Spacer(modifier = Modifier.height(16.dp))
 
         SettingsCard(title = "CV & Résumé", icon = Icons.Default.Description) {
-            Text(if (cvDocumentUri.isBlank()) "No CV uploaded." else "CV document saved in Settings.", color = if (cvDocumentUri.isBlank()) Slate400 else ElectricCyan, fontSize = 12.sp)
-            Text("Select a PDF, Word document or text CV. Answers must use only facts supported by your CV and must never invent qualifications or work experience.", color = Slate400, fontSize = 11.sp, lineHeight = 16.sp)
+            Text(if (cvDocumentUri.isBlank()) "No Specific Task CV uploaded." else "CV document saved in Settings.", color = if (cvDocumentUri.isBlank()) Slate400 else ElectricCyan, fontSize = 12.sp)
+            Text("Upload the CV used by Specific Task when that mode is enabled. Capilo has a separate My Text CV box inside its floating panel. Answers must use only facts supported by the relevant CV and must never invent qualifications or work experience.", color = Slate400, fontSize = 11.sp, lineHeight = 16.sp)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                 Button(onClick = { cvDocumentPicker.launch(arrayOf("application/pdf", "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "text/plain", "application/octet-stream", "*/*")) }, modifier = Modifier.weight(1f), colors = ButtonDefaults.buttonColors(containerColor = ElectricCyan)) {
                     Text(if (cvDocumentUri.isBlank()) "Upload CV" else "Replace CV", color = Slate950)
