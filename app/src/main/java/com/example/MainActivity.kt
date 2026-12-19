@@ -59,10 +59,13 @@ enum class NavigationTab(val label: String, val icon: ImageVector) {
 }
 
 class MainActivity : ComponentActivity() {
+    // Floating Interview/Meeting workspace intents are handled by the existing onNewIntent override.
     private var currentSelectedTab = mutableStateOf(NavigationTab.HOME)
+    private var pendingWorkspace = mutableStateOf<String?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        pendingWorkspace.value = intent.getStringExtra("open_workspace")
         applyClassroomPrivacyFlag()
 
         com.example.util.configureAppCheck(this, intent)
@@ -77,6 +80,15 @@ class MainActivity : ComponentActivity() {
                 var showSupportScreen by remember { mutableStateOf(false) }
                 var showInterviewMode by remember { mutableStateOf(false) }
                 var showMeetingMode by remember { mutableStateOf(false) }
+                var showCapiloMode by remember { mutableStateOf(false) }
+                LaunchedEffect(pendingWorkspace.value) {
+                    when (pendingWorkspace.value) {
+                        "interview" -> { showMeetingMode = false; showCapiloMode = false; showInterviewMode = true }
+                        "meeting" -> { showInterviewMode = false; showCapiloMode = false; showMeetingMode = true }
+                        "capilo" -> { showInterviewMode = false; showMeetingMode = false; showCapiloMode = true }
+                    }
+                    pendingWorkspace.value = null
+                }
                 var availableUpdate by remember { mutableStateOf<Map<String, String>?>(null) }
                 var updateBusy by remember { mutableStateOf(false) }
                 var updateError by remember { mutableStateOf<String?>(null) }
@@ -117,6 +129,8 @@ class MainActivity : ComponentActivity() {
                     InterviewModeScreen(onBack = { showInterviewMode = false })
                 } else if (showMeetingMode) {
                     MeetingModeScreen(onBack = { showMeetingMode = false })
+                } else if (showCapiloMode) {
+                    MeetingModeScreen(onBack = { showCapiloMode = false }, workspaceKey = "capilo", displayTitle = "CAPILO")
                 } else {
                     Scaffold(
                         modifier = Modifier.fillMaxSize(),
@@ -345,6 +359,7 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        pendingWorkspace.value = intent.getStringExtra("open_workspace")
         if (intent.getBooleanExtra("open_subscription_checkout", false)) {
             currentSelectedTab.value = NavigationTab.ACCOUNT
         }

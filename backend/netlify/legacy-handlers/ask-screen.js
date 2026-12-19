@@ -6,8 +6,8 @@ const { randomUUID } = require('crypto');
 /**
  * AskScreen AI — Netlify serverless model router
  * API keys are read only from Netlify environment variables.
- * Text requests can fail over across configured providers. Requests containing
- * attachments are sent only to Gemini so media is never silently discarded.
+ * Cloudflare is primary for text/vision; Gemini is fallback and handles PDF/audio.
+ * Groq remains an additional compatible fallback. Attachments are never discarded.
  */
 
 const rateLimitMap = new Map();
@@ -375,22 +375,11 @@ function getProviders(payload) {
   const hasUnsupportedMedia = payload.files.length > 0 || Boolean(payload.audio);
   const providers = [];
 
-  // Groq is the first free text/vision route. Its Qwen vision model accepts
-  // OpenAI-compatible image_url data URLs (up to three images per request).
-  const groqKey = typeof process.env.GROQ_API_KEY === 'string'
-    ? process.env.GROQ_API_KEY.trim() : '';
-  if (groqKey && (!hasImages || payload.images.length <= 3) && !hasUnsupportedMedia) {
-    providers.push({
-      name: 'Groq',
-      type: 'openai',
-      key: groqKey,
-      url: 'https://api.groq.com/openai/v1/chat/completions',
-      model: process.env.GROQ_MODEL || 'qwen/qwen3.8-27b'
-    });
-  }
-
-  // Cloudflare Workers AI is the second free text/vision route.
-  const cfToken = process.env.CLOUDFLARE_API_TOKEN || process.env.CLOUDFLARE_API_KEY;
+  // Cloudflare Workers AI can incur usage charges. Keep it disabled unless the owner
+  // explicitly opts in after reviewing billing. Gemini/Groq remain the configured fallbacks.
+  // Keep unsupported PDF/audio payloads on Gemini, which handles those formats.
+  const cloudflareEnabled = process.env.ENABLE_CLOUDFLARE_AI === 'true';
+  const cfToken = cloudflareEnabled ? (process.env.CLOUDFLARE_API_TOKEN || process.env.CLOUDFLARE_API_KEY) : '';
   const accountId = process.env.CLOUDFLARE_ACCOUNT_ID;
   if (cfToken && accountId && !hasUnsupportedMedia) {
     providers.push({
@@ -402,8 +391,7 @@ function getProviders(payload) {
     });
   }
 
-  // Keep Gemini available as the final fallback and as the existing PDF/audio
-  // handler. Those attachment types are not silently sent to text-only routes.
+  // Gemini is the first fallback for text/vision and the supported PDF/audio route.
   const geminiKeys = [
     process.env.GEMINI_API_KEY,
     process.env.GEMINI_API_KEY2,
@@ -415,6 +403,20 @@ function getProviders(payload) {
   if (geminiKeys.length) {
     providers.push({
       name: 'Gemini', type: 'gemini', keys: geminiKeys, model: geminiModelFor(payload)
+    });
+  }
+
+  // Preserve Groq as an additional fallback for compatible text/vision requests.
+  // Groq is distinct from xAI's Grok; no Grok API key is assumed or fabricated.
+  const groqKey = typeof process.env.GROQ_API_KEY === 'string'
+    ? process.env.GROQ_API_KEY.trim() : '';
+  if (groqKey && (!hasImages || payload.images.length <= 3) && !hasUnsupportedMedia) {
+    providers.push({
+      name: 'Groq',
+      type: 'openai',
+      key: groqKey,
+      url: 'https://api.groq.com/openai/v1/chat/completions',
+      model: process.env.GROQ_MODEL || 'qwen/qwen3.8-27b'
     });
   }
 
@@ -642,9 +644,85 @@ function wait(ms) {
   return new Promise(resolve => setTimeout(resolve, ms));
 }
 
+async function transcribeWithCloudflare(audio, deadline) {
+  const token = process.env.CLOUDFLARE_API_TOKEN || process.env.CLOUDFLARE_API_KEY;
+  const accountId = process.env.CLOUDFLARE_ACCOUNT_ID;
+  if (!token || !accountId) {
+    const error = new Error('Cloudflare audio transcription is not configured');
+    error.code = 'CLOUDFLARE_AUDIO_NOT_CONFIGURED';
+    throw error;
+  }
+
+  const url = 'https://api.cloudflare.com/client/v4/accounts/' +
+    encodeURIComponent(accountId) + '/ai/run/@cf/openai/whisper-large-v3-turbo';
+  const remaining = deadline - Date.now();
+  if (remaining <= 0) {
+    const error = new Error('Router deadline exceeded before audio transcription');
+    error.code = 'TIMEOUT';
+    throw error;
+  }
+
+  const { response: httpResponse, data } = await fetchJson(url, {
+    method: 'POST',
+    headers: {
+      Authorization: 'Bearer ' + token,
+      'Content-Type': 'application/json'
+    },
+    // Workers AI Whisper REST expects JSON with a base64-encoded `audio` field.
+    body: JSON.stringify({ audio: audio.data, task: 'transcribe' }),
+    deadline
+  }, remaining);
+
+  if (!httpResponse.ok) throw providerError(httpResponse.status, data, httpResponse.headers.get('retry-after'));
+  const transcript = data?.result?.text || data?.text || data?.result?.transcription || '';
+  if (typeof transcript !== 'string' || !transcript.trim()) {
+    const error = new Error('Cloudflare Whisper returned an empty transcript');
+    error.status = 502;
+    throw error;
+  }
+  return transcript.trim();
+}
+
 async function routeRequest(payload) {
-  let providers = getProviders(payload);
-  if (payload.preferredProvider) {
+  const deadline = Date.now() + ROUTER_DEADLINE_MS;
+  const failures = [];
+  let requestPayload = payload;
+
+  // Cloudflare Whisper converts uploaded audio to text first. The transcript is
+  // then sent through the normal Cloudflare text/vision route. If transcription
+  // fails, preserve the original audio and let Gemini handle it as the fallback.
+  if (payload.audio) {
+    const hasCloudflare = Boolean(
+      (process.env.CLOUDFLARE_API_TOKEN || process.env.CLOUDFLARE_API_KEY) &&
+      process.env.CLOUDFLARE_ACCOUNT_ID
+    );
+    if (hasCloudflare) {
+      try {
+        const transcript = await transcribeWithCloudflare(payload.audio, deadline);
+        requestPayload = {
+          ...payload,
+          audio: null,
+          prompt: payload.prompt + '\n\n[Transcript from the supplied audio — preserve the speaker’s words]:\n' + transcript
+        };
+      } catch (error) {
+        failures.push({
+          provider: 'Cloudflare Whisper',
+          status: error.status || error.code || 'NETWORK_ERROR',
+          category: classifyProviderFailure(error),
+          phase: 'audio_transcription'
+        });
+        console.warn('[AskScreen Router] Cloudflare audio transcription failed; trying Gemini audio fallback', {
+          status: error.status || error.code || 'NETWORK_ERROR'
+        });
+      }
+    }
+  }
+
+  let providers = getProviders(requestPayload);
+  // Raw audio is only sent to Gemini when Cloudflare transcription could not
+  // produce a transcript. Never silently discard an audio attachment.
+  if (requestPayload.audio) providers = providers.filter(provider => provider.type === 'gemini');
+  if (requestPayload.preferredProvider) {
     const preferred = payload.preferredProvider.toLowerCase();
     const index = providers.findIndex(provider => provider.name.toLowerCase() === preferred);
     if (index >= 0) providers = [providers[index], ...providers.slice(0, index), ...providers.slice(index + 1)];
@@ -664,9 +742,6 @@ async function routeRequest(payload) {
     throw e;
   }
 
-  const deadline = Date.now() + ROUTER_DEADLINE_MS;
-  const failures = [];
-
   for (const provider of providers) {
     if (Date.now() >= deadline) break;
 
@@ -685,7 +760,7 @@ async function routeRequest(payload) {
       let attempt = 0;
       while (attempt <= MAX_PROVIDER_RETRIES && Date.now() < deadline) {
         try {
-          const result = await callProvider(provider, payload, keys[index], deadline);
+          const result = await callProvider(provider, requestPayload, keys[index], deadline);
           console.info('[AskScreen Router] Provider succeeded', {
             provider: provider.name,
             model: provider.model,

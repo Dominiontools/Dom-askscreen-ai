@@ -93,14 +93,30 @@ class AskScreenRepository(private val context: Context) {
                 if (cvBytes.size > 10 * 1024 * 1024) {
                     throw Exception("Your saved CV is larger than 10 MB. Please select a smaller document.")
                 }
-                val originalCvMimeType = context.contentResolver.getType(cvUri)
-                    ?: "application/octet-stream"
+                val cvDisplayName = context.contentResolver.query(
+                    cvUri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null
+                )?.use { cursor ->
+                    if (cursor.moveToFirst()) cursor.getString(0) else null
+                } ?: "saved-user-cv"
+                val cvExtension = cvDisplayName.substringAfterLast('.', "").lowercase()
+                val reportedMime = context.contentResolver.getType(cvUri)?.lowercase().orEmpty()
+                val docxMime = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+                val originalCvMimeType = when {
+                    reportedMime == docxMime || cvExtension == "docx" -> docxMime
+                    reportedMime.isNotBlank() && reportedMime != "application/octet-stream" -> reportedMime
+                    cvExtension == "pdf" -> "application/pdf"
+                    cvExtension == "txt" -> "text/plain"
+                    else -> reportedMime.ifBlank { "application/octet-stream" }
+                }
                 val cvMimeType: String
                 val cvPayloadBytes: ByteArray
-                if (originalCvMimeType == "application/vnd.openxmlformats-officedocument.wordprocessingml.document") {
+                if (originalCvMimeType == docxMime) {
                     cvMimeType = "text/plain"
                     cvPayloadBytes = extractDocxText(cvBytes).toByteArray(Charsets.UTF_8)
                 } else {
+                    if (originalCvMimeType !in setOf("application/pdf", "text/plain")) {
+                        throw Exception("Unsupported CV file. Please upload a PDF, DOCX or TXT document.")
+                    }
                     cvMimeType = originalCvMimeType
                     cvPayloadBytes = cvBytes
                 }
@@ -108,7 +124,7 @@ class AskScreenRepository(private val context: Context) {
                 requestFiles.add(MediaItem(
                     mimeType = cvMimeType,
                     base64Data = Base64.encodeToString(cvPayloadBytes, Base64.NO_WRAP),
-                    fileName = "saved-user-cv"
+                    fileName = cvDisplayName
                 ))
                 cvAttached = true
             }
@@ -325,7 +341,21 @@ class AskScreenRepository(private val context: Context) {
                         ?: errorJson.optLong("retryAfterSeconds", 60L)
                     throw Exception("RATE_LIMITED:${retryAfter.coerceAtLeast(1)}")
                 }
-                val diagnostic = if (requestId.isNotBlank()) " (Request ID: $requestId)" else ""
+                val providerFailures = errorJson.optJSONArray("providerFailures")
+                val providerDiagnostic = if (providerFailures != null && providerFailures.length() > 0) {
+                    (0 until providerFailures.length()).mapNotNull { index ->
+                        providerFailures.optJSONObject(index)?.let { failure ->
+                            val provider = failure.optString("provider").ifBlank { "Provider" }
+                            val status = failure.optString("status").ifBlank { "unknown error" }
+                            val category = failure.optString("category")
+                            provider + ": " + status + if (category.isNotBlank()) " (" + category + ")" else ""
+                        }
+                    }.distinct().joinToString("; ").take(500)
+                } else ""
+                val diagnostic = buildString {
+                    if (requestId.isNotBlank()) append(" Request ID: ").append(requestId).append(".")
+                    if (providerDiagnostic.isNotBlank()) append(" Provider attempts: ").append(providerDiagnostic).append(".")
+                }
                 throw Exception(
                     "Backend error (${response.code}): " +
                         serverMsg.ifBlank { "The server could not complete the request." } + diagnostic

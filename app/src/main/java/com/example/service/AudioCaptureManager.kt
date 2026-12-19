@@ -30,6 +30,7 @@ class AudioCaptureManager(private val context: Context) {
     private var onSpeechResultCallback: ((String) -> Unit)? = null
     var onFatalRecognitionError: ((String) -> Unit)? = null
     @Volatile private var continuousMode = false
+    @Volatile private var continuousPaused = false
 
     /** True for the whole continuous session, including the short gaps between recognizer requests. */
     val isContinuousListening: Boolean
@@ -38,10 +39,10 @@ class AudioCaptureManager(private val context: Context) {
     @Volatile private var recognitionLanguageTag: String? = null
 
     private fun scheduleRecognitionRestart(delayMs: Long = 650L) {
-        if (!continuousMode) return
+        if (!continuousMode || continuousPaused) return
         restartRunnable?.let(mainHandler::removeCallbacks)
         val task = Runnable {
-            if (continuousMode) startRecognitionRequest()
+            if (continuousMode && !continuousPaused) startRecognitionRequest()
         }
         restartRunnable = task
         mainHandler.postDelayed(task, delayMs)
@@ -141,7 +142,7 @@ class AudioCaptureManager(private val context: Context) {
                             restartRunnable = null
                             onFatalRecognitionError?.invoke(errorMessage)
                             onFatalRecognitionError = null
-                        } else if (continuousMode) {
+                        } else if (continuousMode && !continuousPaused) {
                             scheduleRecognitionRestart(if (error == SpeechRecognizer.ERROR_RECOGNIZER_BUSY) 1200L else 700L)
                         }
                     }
@@ -152,9 +153,9 @@ class AudioCaptureManager(private val context: Context) {
                         _liveCaptions.value = text
                         _isListening.value = false
                         if (text.isNotBlank()) onSpeechResultCallback?.invoke(text)
-                        if (continuousMode) {
+                        if (continuousMode && !continuousPaused) {
                             scheduleRecognitionRestart(500L)
-                        } else {
+                        } else if (!continuousMode) {
                             onSpeechResultCallback = null
                             onFatalRecognitionError = null
                         }
@@ -197,6 +198,7 @@ class AudioCaptureManager(private val context: Context) {
     ) {
         recognitionLanguageTag = languageTag?.takeIf { it.isNotBlank() }
         continuousMode = true
+        continuousPaused = false
         onSpeechResultCallback = onResult
         if (onFatalError != null) onFatalRecognitionError = onFatalError
         _liveCaptions.value = "Listening continuously..."
@@ -208,12 +210,40 @@ class AudioCaptureManager(private val context: Context) {
         }
     }
 
+    /** Pause continuous capture without clearing the accumulated transcript callback. */
+    fun pauseContinuousListening() {
+        if (!continuousMode || continuousPaused) return
+        continuousPaused = true
+        restartRunnable?.let(mainHandler::removeCallbacks)
+        restartRunnable = null
+        mainHandler.post {
+            // Ask Android to finalize the current utterance before pausing. cancel()
+            // discards in-flight recognition and can lose the words spoken just before Pause.
+            try {
+                speechRecognizer?.stopListening()
+            } catch (_: Exception) {
+                // Keep the already-delivered transcript; resume can start a fresh request.
+            }
+            _isListening.value = false
+            _liveCaptions.value = "Transcription paused. Your latest recognized words are saved."
+        }
+    }
+
+    /** Resume a paused continuous capture session. */
+    fun resumeContinuousListening() {
+        if (!continuousMode || !continuousPaused) return
+        continuousPaused = false
+        _liveCaptions.value = "Resuming offline transcription..."
+        mainHandler.post { startRecognitionRequest() }
+    }
+
     /**
      * End a continuous session but allow the active recognizer request to deliver its
      * final result before the callback is released.
      */
     fun stopContinuousListeningAndFlush() {
         continuousMode = false
+        continuousPaused = false
         restartRunnable?.let(mainHandler::removeCallbacks)
         restartRunnable = null
         mainHandler.post {
@@ -232,6 +262,7 @@ class AudioCaptureManager(private val context: Context) {
      */
     fun stopListening() {
         continuousMode = false
+        continuousPaused = false
         restartRunnable?.let(mainHandler::removeCallbacks)
         restartRunnable = null
         onSpeechResultCallback = null

@@ -38,6 +38,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import org.json.JSONObject
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -75,6 +76,7 @@ fun SettingsScreen() {
     }
 
     var isTestingConnection by remember { mutableStateOf(false) }
+    var backendHealthMessage by remember { mutableStateOf("Not checked yet.") }
 
     Column(
         modifier = Modifier
@@ -199,7 +201,7 @@ fun SettingsScreen() {
             Text(if (cvDocumentUri.isBlank()) "No CV uploaded." else "CV document saved in Settings.", color = if (cvDocumentUri.isBlank()) Slate400 else ElectricCyan, fontSize = 12.sp)
             Text("Select a PDF, Word document or text CV. Answers must use only facts supported by your CV and must never invent qualifications or work experience.", color = Slate400, fontSize = 11.sp, lineHeight = 16.sp)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                Button(onClick = { cvDocumentPicker.launch(arrayOf("application/pdf", "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "text/plain")) }, modifier = Modifier.weight(1f), colors = ButtonDefaults.buttonColors(containerColor = ElectricCyan)) {
+                Button(onClick = { cvDocumentPicker.launch(arrayOf("application/pdf", "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "text/plain", "application/octet-stream", "*/*")) }, modifier = Modifier.weight(1f), colors = ButtonDefaults.buttonColors(containerColor = ElectricCyan)) {
                     Text(if (cvDocumentUri.isBlank()) "Upload CV" else "Replace CV", color = Slate950)
                 }
                 if (cvDocumentUri.isNotBlank()) {
@@ -323,6 +325,46 @@ fun SettingsScreen() {
                     )
                 }
             }
+        }
+
+        Spacer(modifier = Modifier.height(16.dp))
+
+        SettingsCard(title = "Backend & AI Service Check", icon = Icons.Default.CloudDone) {
+            Text("Check whether the AskScreen backend is reachable and which provider integrations are configured. This check does not send an AI question or consume your AI trial.", color = Slate400, fontSize = 11.sp, lineHeight = 16.sp)
+            Text(backendHealthMessage, color = Color.White, fontSize = 12.sp)
+            Button(
+                onClick = {
+                    scope.launch {
+                        isTestingConnection = true
+                        backendHealthMessage = "Checking backend…"
+                        val message = withContext(Dispatchers.IO) {
+                            runCatching {
+                                val askUrl = prefs.backendUrl.trim()
+                                val healthUrl = askUrl.replace(Regex("/ask-screen/?$"), "/health")
+                                if (healthUrl == askUrl || !healthUrl.startsWith("https://")) {
+                                    throw IllegalStateException("The centrally managed backend URL is invalid.")
+                                }
+                                val request = Request.Builder().url(healthUrl).get().build()
+                                OkHttpClient().newCall(request).execute().use { response ->
+                                    val body = response.body?.string().orEmpty()
+                                    if (!response.isSuccessful) throw IllegalStateException("Backend health check returned HTTP ${response.code}.")
+                                    val json = JSONObject(body)
+                                    if (json.optString("status") != "ok") throw IllegalStateException("Backend health check did not return OK.")
+                                    val providers = json.optJSONObject("providers") ?: JSONObject()
+                                    val configured = providers.keys().asSequence()
+                                        .filter { providers.optBoolean(it, false) }.toList()
+                                    "Backend online. Configured integrations: ${configured.joinToString().ifBlank { "none" }}. This confirms server availability and configuration only—not provider response, available quota or zero-cost usage."
+                                }
+                            }.getOrElse { "Backend check failed: ${it.message ?: "unknown error"}" }
+                        }
+                        backendHealthMessage = message
+                        isTestingConnection = false
+                    }
+                },
+                enabled = !isTestingConnection,
+                modifier = Modifier.fillMaxWidth(),
+                colors = ButtonDefaults.buttonColors(containerColor = ElectricCyan)
+            ) { Text(if (isTestingConnection) "Checking…" else "Check Backend Status", color = Slate950) }
         }
 
         Spacer(modifier = Modifier.height(16.dp))
