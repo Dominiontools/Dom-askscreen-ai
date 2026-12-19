@@ -45,7 +45,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 @Composable
-fun MeetingModeScreen(onBack: () -> Unit) {
+fun MeetingModeScreen(onBack: () -> Unit, workspaceKey: String = "meeting", displayTitle: String = "MEETING MODE") {
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
     val prefs = remember { AskScreenApp.instance.preferencesManager }
@@ -62,7 +62,7 @@ fun MeetingModeScreen(onBack: () -> Unit) {
     var attachmentNames by remember { mutableStateOf<List<String>>(emptyList()) }
     var attachmentPaths by remember { mutableStateOf<List<String>>(emptyList()) }
     var archivedAttachmentNames by remember { mutableStateOf<List<String>>(emptyList()) }
-    var savedSessions by remember { mutableStateOf(WorkspaceSessionStore.load(context, "meeting")) }
+    var savedSessions by remember { mutableStateOf(WorkspaceSessionStore.load(context, workspaceKey)) }
     var showHistory by remember { mutableStateOf(false) }
     var historySearch by remember { mutableStateOf("") }
     val scope = rememberCoroutineScope()
@@ -168,7 +168,7 @@ fun MeetingModeScreen(onBack: () -> Unit) {
             result.onSuccess {
                 output = it
                 activeSessionId = WorkspaceSessionStore.save(
-                    context, "meeting", outputKind, transcript, it,
+                    context, workspaceKey, outputKind, transcript, it,
                     attachmentNames.joinToString("\n"),
                     attachmentPaths = attachmentPaths.joinToString("\n")
                 )
@@ -182,8 +182,8 @@ fun MeetingModeScreen(onBack: () -> Unit) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = { audio.stopContinuousListeningAndFlush(); onBack() }) { Icon(Icons.Default.ArrowBack, "Back", tint = Color.White) }
             Column(Modifier.weight(1f)) {
-                Text("MEETING MODE", color = ElectricCyan, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                Text("NoteMotion-inspired meeting assistant", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                Text(displayTitle, color = ElectricCyan, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                Text(if (workspaceKey == "capilo") "Capilo — live meeting copilot" else "NoteMotion-inspired meeting assistant", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
             }
             TextButton(onClick = { savedSessions = WorkspaceSessionStore.load(context, "meeting"); showHistory = true }) { Text("History") }
         }
@@ -299,7 +299,7 @@ fun MeetingModeScreen(onBack: () -> Unit) {
                                     }
                                 }
                                 IconButton(onClick = {
-                                    WorkspaceSessionStore.delete(context, "meeting", session.id)
+                                    WorkspaceSessionStore.delete(context, workspaceKey, session.id)
                                     savedSessions = WorkspaceSessionStore.load(context, "meeting")
                                 }) { Icon(Icons.Default.Delete, "Delete saved meeting", tint = Slate400) }
                             }
