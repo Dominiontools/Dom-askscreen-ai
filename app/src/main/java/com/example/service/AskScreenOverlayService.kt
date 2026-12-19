@@ -341,8 +341,9 @@ class AskScreenOverlayService : Service() {
             layoutParams = params,
             prefs = prefs,
             onTap = {
-                // Tap: Instant "Read Screen"
-                startReadScreenAction()
+                // Open the live Capilo assistant directly from the persistent bubble.
+                switchFloatingWorkspace("Capilo", "Capilo is ready. Listen, view the transcript and ask questions here.")
+                showAnswerWindow()
             },
             onLongPress = {
                 // Long press: Quick action menu
@@ -468,15 +469,18 @@ class AskScreenOverlayService : Service() {
                     },
                     onOpenInterviewCopilot = {
                         hideQuickActionMenu()
-                        openWorkspaceInApp("interview")
+                        switchFloatingWorkspace("Capilo", "Capilo is ready. Listen, view the transcript and ask questions here.")
+                        showAnswerWindow()
                     },
                     onOpenMeetingAssistant = {
                         hideQuickActionMenu()
-                        openWorkspaceInApp("meeting")
+                        switchFloatingWorkspace("Capilo", "Capilo is ready. Listen, view the transcript and ask questions here.")
+                        showAnswerWindow()
                     },
                     onOpenCapilo = {
                         hideQuickActionMenu()
-                        openWorkspaceInApp("capilo")
+                        switchFloatingWorkspace("Capilo", "Capilo is ready. Listen, view the transcript and ask questions here.")
+                        showAnswerWindow()
                     },
                     onOpenMainApp = {
                         hideQuickActionMenu()
@@ -672,6 +676,11 @@ class AskScreenOverlayService : Service() {
                     },
                     onExplainAnswer = { answerText ->
                         explainAnswer(answerText)
+                    },
+                    capiloCvText = prefs.capiloCvText,
+                    onSaveCapiloCv = { text ->
+                        prefs.capiloCvText = text
+                        Toast.makeText(this@AskScreenOverlayService, "Capilo CV saved on this device.", Toast.LENGTH_SHORT).show()
                     }
                 )
             }
@@ -1011,7 +1020,7 @@ class AskScreenOverlayService : Service() {
         listeningSessionFrames.clear()
         listeningSessionSegments.clear()
         listeningSessionType = type
-        if (activeFloatingWorkspaceKey == "meeting" && type == QueryType.AUDIO) {
+        if (activeFloatingWorkspaceKey in setOf("meeting", "capilo") && type == QueryType.AUDIO) {
             lastCompletedMeetingTranscript = ""
         }
         listeningSessionFinalizing = false
@@ -1085,7 +1094,7 @@ class AskScreenOverlayService : Service() {
             delay(1600)
             val type = listeningSessionType ?: QueryType.AUDIO
             val transcript = listeningSessionSegments.joinToString(" ").trim()
-            if (activeFloatingWorkspaceKey == "meeting" && type == QueryType.AUDIO) {
+            if (activeFloatingWorkspaceKey in setOf("meeting", "capilo") && type == QueryType.AUDIO) {
                 lastCompletedMeetingTranscript = transcript
             }
             val frames = listeningSessionFrames.toList()
@@ -1129,11 +1138,17 @@ Instructions:
 - Do not expose a raw transcript in the final response.
 """.trimIndent()
                 liveCaptions.value = "Analysing the complete $wordCount-word session..."
+                val capiloCv = if (activeFloatingWorkspaceKey == "capilo") prefs.capiloCvText else ""
+                val finalPrompt = if (capiloCv.isNotBlank()) {
+                    prompt + "\n\nSAVED CAPILO TEXT CV:\n" + capiloCv.take(16000) +
+                        "\nUse this CV only for questions about the user's own background, qualifications or experience. Answer in first person when appropriate. Never invent personal facts."
+                } else prompt
                 val result = repository.askScreenAi(
-                    prompt = prompt,
+                    prompt = finalPrompt,
                     queryType = type,
                     images = frames,
-                    chatHistory = sessionMessages.value
+                    chatHistory = sessionMessages.value,
+                    includeUploadedCv = activeFloatingWorkspaceKey != "capilo"
                 )
                 result.onSuccess { answer ->
                     sessionMessages.value = sessionMessages.value + ChatMessage(
@@ -1413,17 +1428,29 @@ Instructions:
             bubbleState.value = BubbleState.PROCESSING_AI
             val userMsg = ChatMessage(role = "user", text = text, queryType = queryType)
             sessionMessages.value = sessionMessages.value + userMsg
-            val meetingTranscript = if (activeFloatingWorkspaceKey == "meeting") {
+            val meetingTranscript = if (activeFloatingWorkspaceKey in setOf("meeting", "capilo")) {
                 listeningSessionSegments.joinToString(" ").ifBlank { lastCompletedMeetingTranscript }.take(24000)
             } else ""
-            val contextualPrompt = if (meetingTranscript.isNotBlank()) {
-                "$text\n\nMEETING TRANSCRIPT CONTEXT:\n$meetingTranscript\n\nUse only the transcript above; do not invent facts or commitments."
-            } else text
+            val capiloCv = prefs.capiloCvText
+            val cvRelevant = Regex("cv|résumé|resume|interview|introduce yourself|yourself|experience|qualification|education|work history|job application|strength|weakness|suitable|background|career|skills|professional|about me|tell me|why should|responsibilit", RegexOption.IGNORE_CASE).containsMatchIn(text)
+            val contextualPrompt = buildString {
+                append(text)
+                if (meetingTranscript.isNotBlank()) {
+                    append("\n\nCAPTURED TRANSCRIPT CONTEXT:\n").append(meetingTranscript)
+                    append("\nUse only the transcript above; do not invent facts or commitments.")
+                }
+                if (activeFloatingWorkspaceKey == "capilo" && cvRelevant && capiloCv.isNotBlank()) {
+                    append("\n\nUSER'S SAVED CAPILO TEXT CV (source of truth for personal history):\n")
+                    append(capiloCv.take(16000))
+                    append("\nUse only facts supported by this CV. Never invent qualifications, employers, dates or experience.")
+                }
+            }
 
             val result = repository.askScreenAi(
                 prompt = contextualPrompt,
                 queryType = queryType,
-                chatHistory = sessionMessages.value
+                chatHistory = sessionMessages.value,
+                includeUploadedCv = activeFloatingWorkspaceKey != "capilo"
             )
 
             result.onSuccess { answer ->
@@ -1454,11 +1481,14 @@ Instructions:
         val latestQuestion = snapshot.take(answerIndex).lastOrNull { it.role == "user" }?.text.orEmpty()
         serviceScope.launch {
             bubbleState.value = BubbleState.PROCESSING_AI
-            val prompt = "INTERVIEW MODE. Rewrite the candidate's existing answer for the interview question below. The answer must remain in the candidate's first person. Use the user's saved CV as the source of truth for personal facts. Do not speak as an AI. Do not invent, add or assume facts. Return ONLY the replacement answer, with no heading, explanation, or extra chat message. Instruction: $instruction\nInterview question: $latestQuestion\nExisting answer: $previousAnswer"
+            val cvSource = if (activeFloatingWorkspaceKey == "capilo") prefs.capiloCvText else ""
+            val prompt = "Rewrite the candidate's existing answer for the question below. The answer must remain in the candidate's first person. Use the available CV text as the source of truth for personal facts. Do not speak as an AI. Do not invent, add or assume facts. Return ONLY the replacement answer, with no heading, explanation, or extra chat message. Instruction: $instruction\nQuestion: $latestQuestion\nExisting answer: $previousAnswer" +
+                if (cvSource.isNotBlank()) "\n\nSAVED CAPILO TEXT CV:\n" + cvSource.take(16000) else ""
             val result = repository.askScreenAi(
                 prompt = prompt,
                 queryType = QueryType.TEXT,
-                chatHistory = snapshot.take(answerIndex)
+                chatHistory = snapshot.take(answerIndex),
+                includeUploadedCv = activeFloatingWorkspaceKey != "capilo"
             )
             result.onSuccess { revised ->
                 val current = sessionMessages.value.toMutableList()
@@ -1503,7 +1533,13 @@ Instructions:
             "MEETING_DECISIONS" -> sendFollowUpQuestion("Extract only explicit decisions from the meeting transcript in this session. If there are none, say none were stated.")
             "MEETING_ACTIONS" -> sendFollowUpQuestion("Extract action items from the meeting transcript in this session. Include owner and due date only when explicitly stated; otherwise write Not stated.")
             "MEETING_EMAIL" -> sendFollowUpQuestion("Draft a concise professional follow-up email based only on the meeting transcript in this session. Do not invent commitments, owners, or dates.")
+            "CAPILO_LISTEN" -> startListenAudioAction()
             "CAPILO_TRANSCRIBE" -> startTranscribeAudioAction()
+            "CAPILO_ANSWER" -> sendFollowUpQuestion("Answer the latest question as the user, in a natural first-person response. If it is an interview or personal-experience question, use the saved Capilo Text CV as the source of truth. Never invent personal facts; if the CV does not contain a detail, say it is not provided.")
+            "CAPILO_NATURAL" -> reviseLatestInterviewAnswer("Make the answer sound natural, confident and conversational while keeping every factual claim unchanged.")
+            "CAPILO_SHORTEN" -> reviseLatestInterviewAnswer("Shorten the answer to a concise spoken response while preserving the key supported facts.")
+            "CAPILO_NORMAL" -> reviseLatestInterviewAnswer("Use clear, straightforward professional language and preserve the supported facts.")
+            "CAPILO_SUMMARY_STYLE" -> reviseLatestInterviewAnswer("Make a very concise spoken summary containing only the most relevant supported facts.")
             "CAPILO_SUGGEST" -> {
                 val transcript = listeningSessionSegments.joinToString(" ").ifBlank { lastCompletedMeetingTranscript }
                 val context = transcript.ifBlank { sessionMessages.value.lastOrNull { it.role == "user" }?.text.orEmpty() }

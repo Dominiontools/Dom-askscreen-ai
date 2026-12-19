@@ -362,24 +362,8 @@ fun HomeScreen(
 
         Spacer(modifier = Modifier.height(24.dp))
 
-        // ADDITIVE: new interview and meeting tools. Existing dashboard sections remain below.
-        Surface(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(16.dp),
-            color = Slate900,
-            border = BorderStroke(1.dp, Slate700)
-        ) {
-            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("NEW AI WORKSPACES", color = ElectricCyan, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
-                Text("Two additional tools. Your existing assistant modes and workflows remain available.", color = Slate300, fontSize = 12.sp)
-                Button(onClick = onOpenInterviewMode, modifier = Modifier.fillMaxWidth()) {
-                    Text("Interview Mode  •  Klevi-inspired")
-                }
-                OutlinedButton(onClick = onOpenMeetingMode, modifier = Modifier.fillMaxWidth()) {
-                    Text("Meeting Mode  •  NoteMotion-inspired")
-                }
-            }
-        }
+        // Interview answering and meeting listening now live inside the floating Capilo panel.
+        // Keep the Home hub focused on the existing general workflows.
 
         Spacer(modifier = Modifier.height(16.dp))
 
