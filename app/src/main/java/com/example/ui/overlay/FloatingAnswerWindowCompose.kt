@@ -283,7 +283,8 @@ fun FloatingAnswerWindow(
                 listOf(
                     "Dominion Ask AI" to "GENERAL",
                     "Interview Copilot" to "INTERVIEW",
-                    "Meeting Assistant" to "MEETING"
+                    "Meeting Assistant" to "MEETING",
+                    "Capilo" to "CAPILO"
                 ).forEach { (workspace, key) ->
                     val selected = title == workspace
                     SuggestionChip(
@@ -293,6 +294,7 @@ fun FloatingAnswerWindow(
                                 when (key) {
                                     "GENERAL" -> "Ask AI"
                                     "INTERVIEW" -> "Interview"
+                                    key == "CAPILO" -> "Capilo"
                                     else -> "Meeting"
                                 },
                                 fontSize = 10.sp,
@@ -373,6 +375,17 @@ fun FloatingAnswerWindow(
                         "✅ Action Items" to "MEETING_ACTIONS",
                         "✉️ Follow-up Email" to "MEETING_EMAIL",
                         "🎧 Listen" to "LISTEN_SCREEN",
+                        "📋 Copy Answer" to "COPY_ANSWER",
+                        "❔ Ask about copied text" to "ASK_CLIPBOARD_TEXT",
+                        "🗑️ Clear" to "CLEAR_CHAT"
+                    )
+                     "Capilo" -> listOf(
+                        "🎙️ Start offline transcript" to "CAPILO_TRANSCRIBE",
+                        "💬 Suggest a reply" to "CAPILO_SUGGEST",
+                        "📝 Meeting summary" to "CAPILO_SUMMARY",
+                        "⚖️ Decisions" to "CAPILO_DECISIONS",
+                        "✅ Action items" to "CAPILO_ACTIONS",
+                        "✉️ Follow-up email" to "CAPILO_EMAIL",
                         "📋 Copy Answer" to "COPY_ANSWER",
                         "❔ Ask about copied text" to "ASK_CLIPBOARD_TEXT",
                         "🗑️ Clear" to "CLEAR_CHAT"
