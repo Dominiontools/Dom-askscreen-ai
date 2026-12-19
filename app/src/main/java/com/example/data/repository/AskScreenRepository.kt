@@ -86,7 +86,7 @@ class AskScreenRepository(private val context: Context) {
             val requestFiles = files.toMutableList()
             var cvAttached = false
             val cvRelevant = Regex("cv|résumé|resume|job|interview|experience|qualification|employment", RegexOption.IGNORE_CASE).containsMatchIn(prompt)
-            if (prefs.cvDocumentUri.isNotBlank() && cvRelevant) {
+            if (prefs.isSpecificTaskEnabled && prefs.cvDocumentUri.isNotBlank() && cvRelevant) {
                 val cvUri = android.net.Uri.parse(prefs.cvDocumentUri)
                 val cvBytes = context.contentResolver.openInputStream(cvUri)?.use { it.readBytes() }
                     ?: throw Exception("Your saved CV could not be opened. Please reselect it in Settings > CV & Résumé.")
