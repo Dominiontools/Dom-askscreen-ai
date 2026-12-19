@@ -29,6 +29,7 @@ fun FloatingQuickActionMenu(
     onSelectRegion: () -> Unit,
     onOpenInterviewCopilot: () -> Unit,
     onOpenMeetingAssistant: () -> Unit,
+    onOpenCapilo: () -> Unit,
     onOpenMainApp: () -> Unit,
     onHideBubble: () -> Unit,
     onStopAssistant: () -> Unit,
@@ -117,6 +118,13 @@ fun FloatingQuickActionMenu(
                 subtitle = "Open meeting workspace",
                 iconTint = Color(0xFF34D399),
                 onClick = onOpenMeetingAssistant
+            )
+            MenuItem(
+                icon = Icons.Default.AutoAwesome,
+                title = "Capilo",
+                subtitle = "Live meeting copilot & notes",
+                iconTint = Color(0xFFA78BFA),
+                onClick = onOpenCapilo
             )
             MenuItem(
                 icon = Icons.Default.Home,
