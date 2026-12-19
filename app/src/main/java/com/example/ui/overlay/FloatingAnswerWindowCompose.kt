@@ -357,7 +357,8 @@ fun FloatingAnswerWindow(
             ) {
                 val chips = when (title) {
                     "Capilo" -> listOf(
-                        "🎙️ Listen / Transcribe" to "CAPILO_TRANSCRIBE",
+                        "🎧 Start Listening" to "CAPILO_LISTEN",
+                        "📝 Transcript Only" to "CAPILO_TRANSCRIBE",
                         "📄 My Text CV" to "CAPILO_CV",
                         "🎯 Answer Question" to "CAPILO_ANSWER",
                         "🗣️ Human" to "CAPILO_NATURAL",
