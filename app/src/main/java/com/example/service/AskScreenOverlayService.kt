@@ -476,8 +476,7 @@ class AskScreenOverlayService : Service() {
                     },
                     onOpenCapilo = {
                         hideQuickActionMenu()
-                        switchFloatingWorkspace("Capilo", "Capilo: start offline transcription, then create notes, decisions, action items or a suggested reply.")
-                        showAnswerWindow()
+                        openWorkspaceInApp("capilo")
                     },
                     onOpenMainApp = {
                         hideQuickActionMenu()
