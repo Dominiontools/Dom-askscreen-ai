@@ -80,10 +80,12 @@ class MainActivity : ComponentActivity() {
                 var showSupportScreen by remember { mutableStateOf(false) }
                 var showInterviewMode by remember { mutableStateOf(false) }
                 var showMeetingMode by remember { mutableStateOf(false) }
+                var showCapiloMode by remember { mutableStateOf(false) }
                 LaunchedEffect(pendingWorkspace.value) {
                     when (pendingWorkspace.value) {
-                        "interview" -> { showMeetingMode = false; showInterviewMode = true }
-                        "meeting" -> { showInterviewMode = false; showMeetingMode = true }
+                        "interview" -> { showMeetingMode = false; showCapiloMode = false; showInterviewMode = true }
+                        "meeting" -> { showInterviewMode = false; showCapiloMode = false; showMeetingMode = true }
+                        "capilo" -> { showInterviewMode = false; showMeetingMode = false; showCapiloMode = true }
                     }
                     pendingWorkspace.value = null
                 }
@@ -127,6 +129,8 @@ class MainActivity : ComponentActivity() {
                     InterviewModeScreen(onBack = { showInterviewMode = false })
                 } else if (showMeetingMode) {
                     MeetingModeScreen(onBack = { showMeetingMode = false })
+                } else if (showCapiloMode) {
+                    MeetingModeScreen(onBack = { showCapiloMode = false }, workspaceKey = "capilo", displayTitle = "CAPILO")
                 } else {
                     Scaffold(
                         modifier = Modifier.fillMaxSize(),
