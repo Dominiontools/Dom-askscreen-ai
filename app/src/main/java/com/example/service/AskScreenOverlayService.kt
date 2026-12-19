@@ -1432,7 +1432,7 @@ Instructions:
                 listeningSessionSegments.joinToString(" ").ifBlank { lastCompletedMeetingTranscript }.take(24000)
             } else ""
             val capiloCv = prefs.capiloCvText
-            val cvRelevant = Regex("cv|résumé|resume|interview|introduce yourself|yourself|experience|qualification|education|work history|job application", RegexOption.IGNORE_CASE).containsMatchIn(text)
+            val cvRelevant = Regex("cv|résumé|resume|interview|introduce yourself|yourself|experience|qualification|education|work history|job application|strength|weakness|suitable|background|career|skills|professional|about me|tell me|why should|responsibilit", RegexOption.IGNORE_CASE).containsMatchIn(text)
             val contextualPrompt = buildString {
                 append(text)
                 if (meetingTranscript.isNotBlank()) {
@@ -1533,6 +1533,7 @@ Instructions:
             "MEETING_DECISIONS" -> sendFollowUpQuestion("Extract only explicit decisions from the meeting transcript in this session. If there are none, say none were stated.")
             "MEETING_ACTIONS" -> sendFollowUpQuestion("Extract action items from the meeting transcript in this session. Include owner and due date only when explicitly stated; otherwise write Not stated.")
             "MEETING_EMAIL" -> sendFollowUpQuestion("Draft a concise professional follow-up email based only on the meeting transcript in this session. Do not invent commitments, owners, or dates.")
+            "CAPILO_LISTEN" -> startListenAudioAction()
             "CAPILO_TRANSCRIBE" -> startTranscribeAudioAction()
             "CAPILO_ANSWER" -> sendFollowUpQuestion("Answer the latest question as the user, in a natural first-person response. If it is an interview or personal-experience question, use the saved Capilo Text CV as the source of truth. Never invent personal facts; if the CV does not contain a detail, say it is not provided.")
             "CAPILO_NATURAL" -> reviseLatestInterviewAnswer("Make the answer sound natural, confident and conversational while keeping every factual claim unchanged.")
