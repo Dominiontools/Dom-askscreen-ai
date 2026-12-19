@@ -72,9 +72,13 @@ fun FloatingAnswerWindow(
     onActionClick: (String) -> Unit,
     onSpeakToggle: () -> Unit,
     onPickFile: () -> Unit,
-    onExplainAnswer: (String) -> Unit = {}
+    onExplainAnswer: (String) -> Unit = {},
+    capiloCvText: String = "",
+    onSaveCapiloCv: (String) -> Unit = {}
 ) {
     var inputText by remember { mutableStateOf("") }
+    var showCvEditor by remember { mutableStateOf(false) }
+    var cvDraft by remember(capiloCvText) { mutableStateOf(capiloCvText) }
     var textScale by remember { mutableFloatStateOf(1.0f) }
     val listState = rememberLazyListState()
     val coroutineScope = rememberCoroutineScope()
@@ -282,8 +286,6 @@ fun FloatingAnswerWindow(
             ) {
                 listOf(
                     "Dominion Ask AI" to "GENERAL",
-                    "Interview Copilot" to "INTERVIEW",
-                    "Meeting Assistant" to "MEETING",
                     "Capilo" to "CAPILO"
                 ).forEach { (workspace, key) ->
                     val selected = title == workspace
@@ -293,9 +295,8 @@ fun FloatingAnswerWindow(
                             Text(
                                 when (key) {
                                     "GENERAL" -> "Ask AI"
-                                    "INTERVIEW" -> "Interview"
                                     "CAPILO" -> "Capilo"
-                                    else -> "Meeting"
+                                    else -> "Ask AI"
                                 },
                                 fontSize = 10.sp,
                                 color = if (selected) Color(0xFF0F172A) else Color(0xFFE2E8F0)
@@ -380,7 +381,13 @@ fun FloatingAnswerWindow(
                         "🗑️ Clear" to "CLEAR_CHAT"
                     )
                      "Capilo" -> listOf(
-                        "🎙️ Start offline transcript" to "CAPILO_TRANSCRIBE",
+                        "🎙️ Listen / Transcribe" to "CAPILO_TRANSCRIBE",
+                        "📄 My Text CV" to "CAPILO_CV",
+                        "🎯 Answer Question" to "CAPILO_ANSWER",
+                        "🗣️ Human" to "CAPILO_NATURAL",
+                        "✂️ Shorten Answer" to "CAPILO_SHORTEN",
+                        "💬 Normal" to "CAPILO_NORMAL",
+                        "📌 Summary" to "CAPILO_SUMMARY_STYLE",
                         "💬 Suggest a reply" to "CAPILO_SUGGEST",
                         "📝 Summarize context" to "CAPILO_SUMMARY",
                         "⚖️ Extract decisions" to "CAPILO_DECISIONS",
@@ -388,6 +395,8 @@ fun FloatingAnswerWindow(
                         "✉️ Draft an email" to "CAPILO_EMAIL",
                         "✍️ Rewrite answer" to "CAPILO_REWRITE",
                         "💡 Explain simply" to "CAPILO_EXPLAIN",
+                        "📸 Read Screen" to "READ_SCREEN",
+                        "📺 Read & Listen" to "READ_AND_LISTEN",
                         "📋 Copy Answer" to "COPY_ANSWER",
                         "❔ Ask about copied text" to "ASK_CLIPBOARD_TEXT",
                         "🗑️ Clear" to "CLEAR_CHAT"
@@ -408,7 +417,7 @@ fun FloatingAnswerWindow(
                 }
                 items(chips) { (label, action) ->
                     SuggestionChip(
-                        onClick = { onActionClick(action) },
+                        onClick = { if (action == "CAPILO_CV") { cvDraft = capiloCvText; showCvEditor = true } else onActionClick(action) },
                         label = { Text(label, fontSize = 11.sp, color = Color.White) },
                         colors = SuggestionChipDefaults.suggestionChipColors(
                             containerColor = Color(0xFF1E293B)
@@ -571,6 +580,31 @@ fun FloatingAnswerWindow(
                 }
             }
         }
+    }
+    if (showCvEditor) {
+        AlertDialog(
+            onDismissRequest = { showCvEditor = false },
+            title = { Text("My CV for Capilo") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Paste or type your CV here. This is separate from the uploaded CV used by Specific Task.", fontSize = 12.sp)
+                    OutlinedTextField(
+                        value = cvDraft,
+                        onValueChange = { cvDraft = it },
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 180.dp, max = 360.dp),
+                        placeholder = { Text("Paste your CV text here…") },
+                        minLines = 7,
+                        maxLines = 14
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { onSaveCapiloCv(cvDraft); showCvEditor = false }) { Text("Save CV") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showCvEditor = false }) { Text("Cancel") }
+            }
+        )
     }
 }
 
