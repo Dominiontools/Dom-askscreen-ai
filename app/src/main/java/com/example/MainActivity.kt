@@ -36,7 +36,6 @@ import androidx.compose.ui.unit.sp
 import com.example.ui.screens.AccountScreen
 import com.example.ui.screens.AdminScreen
 import com.example.ui.screens.HistoryScreen
-import com.example.ui.screens.InterviewModeScreen
 import com.example.ui.screens.MeetingModeScreen
 import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.SettingsScreen
@@ -78,14 +77,12 @@ class MainActivity : ComponentActivity() {
                 var selectedTab by remember { currentSelectedTab }
                 var showAdminScreen by remember { mutableStateOf(false) }
                 var showSupportScreen by remember { mutableStateOf(false) }
-                var showInterviewMode by remember { mutableStateOf(false) }
-                var showMeetingMode by remember { mutableStateOf(false) }
                 var showCapiloMode by remember { mutableStateOf(false) }
                 LaunchedEffect(pendingWorkspace.value) {
                     when (pendingWorkspace.value) {
-                        "interview" -> { showMeetingMode = false; showCapiloMode = false; showInterviewMode = true }
-                        "meeting" -> { showInterviewMode = false; showCapiloMode = false; showMeetingMode = true }
-                        "capilo" -> { showInterviewMode = false; showMeetingMode = false; showCapiloMode = true }
+                        // Legacy interview and meeting links are kept compatible, but now
+                        // open the unified Capilo experience instead of separate workspaces.
+                        "interview", "meeting", "capilo" -> showCapiloMode = true
                     }
                     pendingWorkspace.value = null
                 }
@@ -125,10 +122,6 @@ class MainActivity : ComponentActivity() {
                     AdminScreen(onBack = { showAdminScreen = false })
                 } else if (showSupportScreen) {
                     SupportScreen(onBack = { showSupportScreen = false })
-                } else if (showInterviewMode) {
-                    InterviewModeScreen(onBack = { showInterviewMode = false })
-                } else if (showMeetingMode) {
-                    MeetingModeScreen(onBack = { showMeetingMode = false })
                 } else if (showCapiloMode) {
                     MeetingModeScreen(onBack = { showCapiloMode = false }, workspaceKey = "capilo", displayTitle = "CAPILO")
                 } else {
@@ -167,8 +160,8 @@ class MainActivity : ComponentActivity() {
                                 NavigationTab.HOME -> HomeScreen(
                                     onNavigateToUpload = { selectedTab = NavigationTab.UPLOAD },
                                     onNavigateToSettings = { selectedTab = NavigationTab.SETTINGS },
-                                    onOpenInterviewMode = { showInterviewMode = true },
-                                    onOpenMeetingMode = { showMeetingMode = true }
+                                    onOpenInterviewMode = { showCapiloMode = true },
+                                    onOpenMeetingMode = { showCapiloMode = true }
                                 )
                                 NavigationTab.UPLOAD -> UploadScreen()
                                 NavigationTab.WORK -> WorkCentreScreen()
