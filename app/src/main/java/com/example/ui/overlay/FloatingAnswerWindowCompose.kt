@@ -382,10 +382,12 @@ fun FloatingAnswerWindow(
                      "Capilo" -> listOf(
                         "🎙️ Start offline transcript" to "CAPILO_TRANSCRIBE",
                         "💬 Suggest a reply" to "CAPILO_SUGGEST",
-                        "📝 Meeting summary" to "CAPILO_SUMMARY",
-                        "⚖️ Decisions" to "CAPILO_DECISIONS",
-                        "✅ Action items" to "CAPILO_ACTIONS",
-                        "✉️ Follow-up email" to "CAPILO_EMAIL",
+                        "📝 Summarize context" to "CAPILO_SUMMARY",
+                        "⚖️ Extract decisions" to "CAPILO_DECISIONS",
+                        "✅ Extract tasks" to "CAPILO_ACTIONS",
+                        "✉️ Draft an email" to "CAPILO_EMAIL",
+                        "✍️ Rewrite answer" to "CAPILO_REWRITE",
+                        "💡 Explain simply" to "CAPILO_EXPLAIN",
                         "📋 Copy Answer" to "COPY_ANSWER",
                         "❔ Ask about copied text" to "ASK_CLIPBOARD_TEXT",
                         "🗑️ Clear" to "CLEAR_CHAT"
