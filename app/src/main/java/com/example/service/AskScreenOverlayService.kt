@@ -424,7 +424,7 @@ class AskScreenOverlayService : Service() {
         val bubbleP = bubbleLayoutParams ?: return
         val density = resources.displayMetrics.density
         val menuWidth = (230 * density).toInt()
-        val menuHeight = (320 * density).toInt()
+        val menuHeight = (390 * density).toInt()
 
         val params = WindowManager.LayoutParams(
             WindowManager.LayoutParams.WRAP_CONTENT,
@@ -468,22 +468,15 @@ class AskScreenOverlayService : Service() {
                     },
                     onOpenInterviewCopilot = {
                         hideQuickActionMenu()
-                        // Open the existing floating workspace so the assistant stays over the
-                        // current app. Activity-owned file pickers still launch only when requested.
-                        switchFloatingWorkspace(
-                            "Interview Copilot",
-                            "Interview Copilot: ask an interview question or use the microphone. Answers stay grounded in your saved CV."
-                        )
-                        showAnswerWindow()
+                        openWorkspaceInApp("interview")
                     },
                     onOpenMeetingAssistant = {
                         hideQuickActionMenu()
-                        // Keep meeting capture and analysis in the floating assistant; file selection
-                        // continues through MainActivity when the user taps its attachment control.
-                        switchFloatingWorkspace(
-                            "Meeting Assistant",
-                            "Meeting Assistant: start listening, then stop to analyse the captured transcript."
-                        )
+                        openWorkspaceInApp("meeting")
+                    },
+                    onOpenCapilo = {
+                        hideQuickActionMenu()
+                        switchFloatingWorkspace("Capilo", "Capilo: start offline transcription, then create notes, decisions, action items or a suggested reply.")
                         showAnswerWindow()
                     },
                     onOpenMainApp = {
