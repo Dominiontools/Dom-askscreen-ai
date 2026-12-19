@@ -172,7 +172,7 @@ fun MeetingModeScreen(onBack: () -> Unit, workspaceKey: String = "meeting", disp
                     attachmentNames.joinToString("\n"),
                     attachmentPaths = attachmentPaths.joinToString("\n")
                 )
-                savedSessions = WorkspaceSessionStore.load(context, "meeting")
+                savedSessions = WorkspaceSessionStore.load(context, workspaceKey)
             }.onFailure { error = it.message ?: "Could not process meeting." }
             busy = false
         }
@@ -185,7 +185,7 @@ fun MeetingModeScreen(onBack: () -> Unit, workspaceKey: String = "meeting", disp
                 Text(displayTitle, color = ElectricCyan, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                 Text(if (workspaceKey == "capilo") "Capilo — live meeting copilot" else "NoteMotion-inspired meeting assistant", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
             }
-            TextButton(onClick = { savedSessions = WorkspaceSessionStore.load(context, "meeting"); showHistory = true }) { Text("History") }
+            TextButton(onClick = { savedSessions = WorkspaceSessionStore.load(context, workspaceKey); showHistory = true }) { Text("History") }
         }
         Text("Transcribe a meeting, attach supporting documents or screenshots, then create minutes, decisions, action items or a follow-up email.", color = Slate300, fontSize = 13.sp)
         Card(colors = CardDefaults.cardColors(containerColor = Slate900)) {
@@ -300,7 +300,7 @@ fun MeetingModeScreen(onBack: () -> Unit, workspaceKey: String = "meeting", disp
                                 }
                                 IconButton(onClick = {
                                     WorkspaceSessionStore.delete(context, workspaceKey, session.id)
-                                    savedSessions = WorkspaceSessionStore.load(context, "meeting")
+                                    savedSessions = WorkspaceSessionStore.load(context, workspaceKey)
                                 }) { Icon(Icons.Default.Delete, "Delete saved meeting", tint = Slate400) }
                             }
                         }
