@@ -375,9 +375,11 @@ function getProviders(payload) {
   const hasUnsupportedMedia = payload.files.length > 0 || Boolean(payload.audio);
   const providers = [];
 
-  // Cloudflare Workers AI is the primary text/vision provider.
+  // Cloudflare Workers AI can incur usage charges. Keep it disabled unless the owner
+  // explicitly opts in after reviewing billing. Gemini/Groq remain the configured fallbacks.
   // Keep unsupported PDF/audio payloads on Gemini, which handles those formats.
-  const cfToken = process.env.CLOUDFLARE_API_TOKEN || process.env.CLOUDFLARE_API_KEY;
+  const cloudflareEnabled = process.env.ENABLE_CLOUDFLARE_AI === 'true';
+  const cfToken = cloudflareEnabled ? (process.env.CLOUDFLARE_API_TOKEN || process.env.CLOUDFLARE_API_KEY) : '';
   const accountId = process.env.CLOUDFLARE_ACCOUNT_ID;
   if (cfToken && accountId && !hasUnsupportedMedia) {
     providers.push({
