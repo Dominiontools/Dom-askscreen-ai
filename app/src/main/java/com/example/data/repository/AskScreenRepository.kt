@@ -75,7 +75,8 @@ class AskScreenRepository(private val context: Context) {
         audioBase64: String? = null,
         audioMimeType: String? = null,
         files: List<MediaItem> = emptyList(),
-        chatHistory: List<ChatMessage> = emptyList()
+        chatHistory: List<ChatMessage> = emptyList(),
+        includeUploadedCv: Boolean = true
     ): Result<String> = withContext(Dispatchers.IO) {
         try {
             val selectedModel = prefs.geminiModel.ifEmpty { "gemini-3.8-flash" }
@@ -86,7 +87,7 @@ class AskScreenRepository(private val context: Context) {
             val requestFiles = files.toMutableList()
             var cvAttached = false
             val cvRelevant = Regex("cv|résumé|resume|job|interview|experience|qualification|employment", RegexOption.IGNORE_CASE).containsMatchIn(prompt)
-            if (prefs.isSpecificTaskEnabled && prefs.cvDocumentUri.isNotBlank() && cvRelevant) {
+            if (includeUploadedCv && prefs.isSpecificTaskEnabled && prefs.cvDocumentUri.isNotBlank() && cvRelevant) {
                 val cvUri = android.net.Uri.parse(prefs.cvDocumentUri)
                 val cvBytes = context.contentResolver.openInputStream(cvUri)?.use { it.readBytes() }
                     ?: throw Exception("Your saved CV could not be opened. Please reselect it in Settings > CV & Résumé.")
