@@ -25,3 +25,24 @@
 ## Security
 
 The archive intentionally excludes `.env` and any populated API secrets. Do not commit `.env`, signing keys, debug tokens, or private credentials. Configure secrets locally and rotate any credential that may have been exposed in a shared archive.
+
+
+## DOM ASK AI v1.1.5 — complete update in progress
+
+- Release version is advanced to versionCode 8 / versionName 1.1.5; this is a new install/update build, not the previous v1.1.4 APK.
+- Preserves the current approved production-based application identity and Android package `com.dominion.askscreenai`.
+- Adds persistent Feasible / Infeasible selection, Class Mode, and Specific Task Mode.
+- Shows the Specific Task text box and ON/OFF control on the main dashboard and exposes the same saved instructions in Settings.
+- Adds CV / résumé document selection in Settings and attaches the saved PDF, DOCX or text CV to relevant career, CV and interview requests only.
+- Adds explicit response instructions to preserve the speaker's actual words, gender, names, pronouns and meaning; the assistant must not invent or alter what was said.
+- Keeps the current Core AI/admin-session work and the existing free-provider routing/tests already present on the release base.
+
+## Verification still required before release
+
+- Run the full Android unit/Robolectric build and backend test suite on this exact release branch.
+- Verify Feasible / Infeasible, Class Mode and Specific Task instructions reach the live request path.
+- Verify CV file permissions and PDF/DOCX/TXT attachment handling on device.
+- Verify speech transcription with real male and female speakers and varied pronouns; prompt instructions alone cannot guarantee recognition accuracy.
+- Verify app install/update over the prior package and test all existing features on the user's Android device.
+- Produce a signed release APK only when the correct release signing key is available.
+- No production deployment or production merge is performed by this update branch.

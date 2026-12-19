@@ -31,7 +31,7 @@ function createAdminSession(user) {
     email_verified: true,
     role: 'admin',
     iat: now,
-    exp: now + 8 * 60 * 60
+    exp: now + 7 * 24 * 60 * 60
   };
   const encoded = Buffer.from(JSON.stringify(payload)).toString('base64url');
   const signature = crypto.createHmac('sha256', secret).update(encoded).digest('base64url');

@@ -75,7 +75,8 @@ class AskScreenRepository(private val context: Context) {
         audioBase64: String? = null,
         audioMimeType: String? = null,
         files: List<MediaItem> = emptyList(),
-        chatHistory: List<ChatMessage> = emptyList()
+        chatHistory: List<ChatMessage> = emptyList(),
+        includeUploadedCv: Boolean = true
     ): Result<String> = withContext(Dispatchers.IO) {
         try {
             val selectedModel = prefs.geminiModel.ifEmpty { "gemini-3.8-flash" }
@@ -83,13 +84,69 @@ class AskScreenRepository(private val context: Context) {
                 ?: throw Exception("SIGN_IN_REQUIRED: Open the Account tab and sign in before using AskScreen AI.")
             prefs.refreshBackendUrl()
             val backendUrl = prefs.backendUrl.trim()
+            val requestFiles = files.toMutableList()
+            var cvAttached = false
+            val cvRelevant = Regex("cv|résumé|resume|job|interview|experience|qualification|employment", RegexOption.IGNORE_CASE).containsMatchIn(prompt)
+            if (includeUploadedCv && prefs.isSpecificTaskEnabled && prefs.cvDocumentUri.isNotBlank() && cvRelevant) {
+                val cvUri = android.net.Uri.parse(prefs.cvDocumentUri)
+                val cvBytes = context.contentResolver.openInputStream(cvUri)?.use { it.readBytes() }
+                    ?: throw Exception("Your saved CV could not be opened. Please reselect it in Settings > CV & Résumé.")
+                if (cvBytes.size > 10 * 1024 * 1024) {
+                    throw Exception("Your saved CV is larger than 10 MB. Please select a smaller document.")
+                }
+                val cvDisplayName = context.contentResolver.query(
+                    cvUri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null
+                )?.use { cursor ->
+                    if (cursor.moveToFirst()) cursor.getString(0) else null
+                } ?: "saved-user-cv"
+                val cvExtension = cvDisplayName.substringAfterLast('.', "").lowercase()
+                val reportedMime = context.contentResolver.getType(cvUri)?.lowercase().orEmpty()
+                val docxMime = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+                val originalCvMimeType = when {
+                    reportedMime == docxMime || cvExtension == "docx" -> docxMime
+                    reportedMime.isNotBlank() && reportedMime != "application/octet-stream" -> reportedMime
+                    cvExtension == "pdf" -> "application/pdf"
+                    cvExtension == "txt" -> "text/plain"
+                    else -> reportedMime.ifBlank { "application/octet-stream" }
+                }
+                val cvMimeType: String
+                val cvPayloadBytes: ByteArray
+                if (originalCvMimeType == docxMime) {
+                    cvMimeType = "text/plain"
+                    cvPayloadBytes = extractDocxText(cvBytes).toByteArray(Charsets.UTF_8)
+                } else {
+                    if (originalCvMimeType !in setOf("application/pdf", "text/plain")) {
+                        throw Exception("Unsupported CV file. Please upload a PDF, DOCX or TXT document.")
+                    }
+                    cvMimeType = originalCvMimeType
+                    cvPayloadBytes = cvBytes
+                }
+                if (cvPayloadBytes.isEmpty()) throw Exception("The selected CV contains no readable text.")
+                requestFiles.add(MediaItem(
+                    mimeType = cvMimeType,
+                    base64Data = Base64.encodeToString(cvPayloadBytes, Base64.NO_WRAP),
+                    fileName = cvDisplayName
+                ))
+                cvAttached = true
+            }
+            val contextualPrompt = buildString {
+                append(prompt)
+                append("\n\n[DOM ASK AI RESPONSE RULES]")
+                append("\nPreserve exactly what the speaker said, including names, pronouns, gender and meaning. Never change a boy into a girl or a girl into a boy, and never invent words or facts.")
+                append(if (prefs.isFeasibleMode) "\nMode: FEASIBLE. Give realistic, achievable steps and state genuine limitations." else "\nMode: INFEASIBLE. Assess what cannot be done under the stated conditions and explain why honestly; never pretend it is possible.")
+                if (prefs.isClassMode) append("\nClass Mode: answer in the context of classroom learning and follow the teacher's or task's actual instructions.")
+                if (prefs.isSpecificTaskEnabled && prefs.specificTaskInstructions.isNotBlank()) {
+                    append("\nSpecific Task instructions (must follow): ").append(prefs.specificTaskInstructions)
+                }
+                if (cvAttached) append("\nThe user's CV is attached. Use it as the source of truth for qualifications and experience; do not invent or alter personal history.")
+            }
             if (backendUrl.isBlank() || !backendUrl.startsWith("https://")) {
                 throw Exception("BACKEND_UNAVAILABLE: AskScreen could not load its central server configuration. Please try again.")
             }
             val answerText = callCustomBackend(
-                backendUrl = backendUrl, prompt = prompt, model = selectedModel,
+                backendUrl = backendUrl, prompt = contextualPrompt, model = selectedModel,
                 queryType = queryType, images = images, audioBase64 = audioBase64,
-                audioMimeType = audioMimeType, files = files, chatHistory = chatHistory,
+                audioMimeType = audioMimeType, files = requestFiles, chatHistory = chatHistory,
                 idToken = user.getIdToken(false).await().token
                     ?: throw Exception("Could not verify your account. Please sign in again.")
             )
@@ -173,6 +230,31 @@ class AskScreenRepository(private val context: Context) {
             Log.e(TAG, "Could not reserve transcription use", e)
             Result.failure(e)
         }
+    }
+
+    /** Extract readable paragraphs from a DOCX container before sending it as supported plain text. */
+    private fun extractDocxText(docxBytes: ByteArray): String {
+        val zip = java.util.zip.ZipInputStream(java.io.ByteArrayInputStream(docxBytes))
+        zip.use { input ->
+            while (true) {
+                val entry = input.nextEntry ?: break
+                if (entry.name == "word/document.xml") {
+                    val xml = input.readBytes().toString(Charsets.UTF_8)
+                    return xml
+                        .replace(Regex("</w:p>"), "\n")
+                        .replace(Regex("<[^>]+>"), " ")
+                        .replace("&amp;", "&")
+                        .replace("&lt;", "<")
+                        .replace("&gt;", ">")
+                        .replace("&quot;", "\"")
+                        .replace("&apos;", "'")
+                        .replace(Regex("[ \\t]+"), " ")
+                        .trim()
+                }
+                input.closeEntry()
+            }
+        }
+        throw Exception("The selected Word CV could not be read. Please save it as PDF or TXT and upload again.")
     }
 
     /**
@@ -260,7 +342,21 @@ class AskScreenRepository(private val context: Context) {
                         ?: errorJson.optLong("retryAfterSeconds", 60L)
                     throw Exception("RATE_LIMITED:${retryAfter.coerceAtLeast(1)}")
                 }
-                val diagnostic = if (requestId.isNotBlank()) " (Request ID: $requestId)" else ""
+                val providerFailures = errorJson.optJSONArray("providerFailures")
+                val providerDiagnostic = if (providerFailures != null && providerFailures.length() > 0) {
+                    (0 until providerFailures.length()).mapNotNull { index ->
+                        providerFailures.optJSONObject(index)?.let { failure ->
+                            val provider = failure.optString("provider").ifBlank { "Provider" }
+                            val status = failure.optString("status").ifBlank { "unknown error" }
+                            val category = failure.optString("category")
+                            provider + ": " + status + if (category.isNotBlank()) " (" + category + ")" else ""
+                        }
+                    }.distinct().joinToString("; ").take(500)
+                } else ""
+                val diagnostic = buildString {
+                    if (requestId.isNotBlank()) append(" Request ID: ").append(requestId).append(".")
+                    if (providerDiagnostic.isNotBlank()) append(" Provider attempts: ").append(providerDiagnostic).append(".")
+                }
                 throw Exception(
                     "Backend error (${response.code}): " +
                         serverMsg.ifBlank { "The server could not complete the request." } + diagnostic

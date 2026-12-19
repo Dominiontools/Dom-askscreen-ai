@@ -16,6 +16,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -50,15 +51,20 @@ import kotlinx.coroutines.launch
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun FloatingAnswerWindow(
+    title: String = "Dominion Ask AI",
     messages: List<ChatMessage>,
     bubbleState: BubbleState,
     liveCaptions: String,
+    isTranscriptionActive: Boolean = false,
+    isTranscriptionPaused: Boolean = false,
+    onToggleTranscriptionPause: () -> Unit = {},
     isTtsSpeaking: Boolean,
     currentPreset: WindowSizePreset,
     onPresetChange: (WindowSizePreset) -> Unit,
     onResizeDelta: (dx: Float, dy: Float) -> Unit,
     onDragWindowDelta: (dx: Float, dy: Float) -> Unit,
     onClose: () -> Unit,
+    onSwitchWorkspace: (String) -> Unit,
     onMinimize: () -> Unit,
     onSendQuestion: (String) -> Unit,
     onStartVoiceInput: () -> Unit,
@@ -66,9 +72,13 @@ fun FloatingAnswerWindow(
     onActionClick: (String) -> Unit,
     onSpeakToggle: () -> Unit,
     onPickFile: () -> Unit,
-    onExplainAnswer: (String) -> Unit = {}
+    onExplainAnswer: (String) -> Unit = {},
+    capiloCvText: String = "",
+    onSaveCapiloCv: (String) -> Unit = {}
 ) {
     var inputText by remember { mutableStateOf("") }
+    var showCvEditor by remember { mutableStateOf(false) }
+    var cvDraft by remember(capiloCvText) { mutableStateOf(capiloCvText) }
     var textScale by remember { mutableFloatStateOf(1.0f) }
     val listState = rememberLazyListState()
     val coroutineScope = rememberCoroutineScope()
@@ -163,7 +173,7 @@ fun FloatingAnswerWindow(
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
-                        text = "Dominion Ask AI",
+                        text = title,
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Bold,
                         color = Color.White
@@ -266,6 +276,44 @@ fun FloatingAnswerWindow(
                 }
             }
 
+            // WORKSPACE SWITCHER — keeps each mode's conversation separate.
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(Color(0xFF0B1220))
+                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                listOf(
+                    "Dominion Ask AI" to "GENERAL",
+                    "Capilo" to "CAPILO"
+                ).forEach { (workspace, key) ->
+                    val selected = title == workspace
+                    SuggestionChip(
+                        onClick = { if (!selected) onSwitchWorkspace(workspace) },
+                        label = {
+                            Text(
+                                when (key) {
+                                    "GENERAL" -> "Ask AI"
+                                    "CAPILO" -> "Capilo"
+                                    else -> "Ask AI"
+                                },
+                                fontSize = 10.sp,
+                                color = if (selected) Color(0xFF0F172A) else Color(0xFFE2E8F0)
+                            )
+                        },
+                        colors = SuggestionChipDefaults.suggestionChipColors(
+                            containerColor = if (selected) Color(0xFF38BDF8) else Color(0xFF1E293B)
+                        ),
+                        border = SuggestionChipDefaults.suggestionChipBorder(
+                            enabled = true,
+                            borderColor = if (selected) Color(0xFF38BDF8) else Color(0xFF334155)
+                        ),
+                        modifier = Modifier.height(26.dp)
+                    )
+                }
+            }
+
             // LIVE CAPTIONS / STATUS BANNER
             AnimatedVisibility(visible = liveCaptions.isNotEmpty()) {
                 Surface(
@@ -287,9 +335,14 @@ fun FloatingAnswerWindow(
                             text = liveCaptions,
                             color = Color(0xFFFDE68A),
                             fontSize = 11.sp,
-                            maxLines = 2,
+                            maxLines = 3,
                             modifier = Modifier.weight(1f)
                         )
+                        if (isTranscriptionActive) {
+                            TextButton(onClick = onToggleTranscriptionPause) {
+                                Text(if (isTranscriptionPaused) "Resume" else "Pause", color = Color.White, fontSize = 11.sp)
+                            }
+                        }
                     }
                 }
             }
@@ -302,21 +355,46 @@ fun FloatingAnswerWindow(
                     .padding(horizontal = 8.dp, vertical = 6.dp),
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                val chips = listOf(
-                    "📸 Read Screen" to "READ_SCREEN",
-                    "🎧 Listen Screen" to "LISTEN_SCREEN",
-                    "📺 Read & Listen" to "READ_AND_LISTEN",
-                    "✂️ Select Region" to "SELECT_REGION",
-                    "💡 Explain More" to "EXPLAIN_MORE",
-                    "📝 Summarize" to "SUMMARIZE",
-                    "🌐 Translate" to "TRANSLATE",
-                    "📋 Extract Text" to "EXTRACT_TEXT",
-                    "📋 Copy Answer" to "COPY_ANSWER",
-                    "🗑️ Clear" to "CLEAR_CHAT"
-                )
+                val chips = when (title) {
+                    "Capilo" -> listOf(
+                        "🎧 Start Listening" to "CAPILO_LISTEN",
+                        "📝 Transcript Only" to "CAPILO_TRANSCRIBE",
+                        "📄 My Text CV" to "CAPILO_CV",
+                        "🎯 Answer Question" to "CAPILO_ANSWER",
+                        "🗣️ Human" to "CAPILO_NATURAL",
+                        "✂️ Shorten Answer" to "CAPILO_SHORTEN",
+                        "💬 Normal" to "CAPILO_NORMAL",
+                        "📌 Summary" to "CAPILO_SUMMARY_STYLE",
+                        "💬 Suggest a reply" to "CAPILO_SUGGEST",
+                        "📝 Summarize context" to "CAPILO_SUMMARY",
+                        "⚖️ Extract decisions" to "CAPILO_DECISIONS",
+                        "✅ Extract tasks" to "CAPILO_ACTIONS",
+                        "✉️ Draft an email" to "CAPILO_EMAIL",
+                        "✍️ Rewrite answer" to "CAPILO_REWRITE",
+                        "💡 Explain simply" to "CAPILO_EXPLAIN",
+                        "📸 Read Screen" to "READ_SCREEN",
+                        "📺 Read & Listen" to "READ_AND_LISTEN",
+                        "📋 Copy Answer" to "COPY_ANSWER",
+                        "❔ Ask about copied text" to "ASK_CLIPBOARD_TEXT",
+                        "🗑️ Clear" to "CLEAR_CHAT"
+                    )
+                    else -> listOf(
+                        "📸 Read Screen" to "READ_SCREEN",
+                        "🎧 Listen Screen" to "LISTEN_SCREEN",
+                        "📺 Read & Listen" to "READ_AND_LISTEN",
+                        "✂️ Select Region" to "SELECT_REGION",
+                        "💡 Explain More" to "EXPLAIN_MORE",
+                        "📝 Summarize" to "SUMMARIZE",
+                        "🌐 Translate" to "TRANSLATE",
+                        "📋 Extract Text" to "EXTRACT_TEXT",
+                        "📋 Copy Answer" to "COPY_ANSWER",
+                        "❔ Ask about copied text" to "ASK_CLIPBOARD_TEXT",
+                        "🗑️ Clear" to "CLEAR_CHAT"
+                    )
+                }
                 items(chips) { (label, action) ->
                     SuggestionChip(
-                        onClick = { onActionClick(action) },
+                        onClick = { if (action == "CAPILO_CV") { cvDraft = capiloCvText; showCvEditor = true } else onActionClick(action) },
                         label = { Text(label, fontSize = 11.sp, color = Color.White) },
                         colors = SuggestionChipDefaults.suggestionChipColors(
                             containerColor = Color(0xFF1E293B)
@@ -331,6 +409,7 @@ fun FloatingAnswerWindow(
             }
 
             // MESSAGE LIST (ANSWERS & QUESTIONS)
+            SelectionContainer {
             LazyColumn(
                 state = listState,
                 modifier = Modifier
@@ -378,6 +457,7 @@ fun FloatingAnswerWindow(
                         Toast.makeText(context, "Copied to clipboard", Toast.LENGTH_SHORT).show()
                     }, onExplain = { onExplainAnswer(msg.text) })
                 }
+            }
             }
 
             // INPUT ROW (VOICE + ATTACHMENT + TEXT + SEND)
@@ -477,6 +557,31 @@ fun FloatingAnswerWindow(
                 }
             }
         }
+    }
+    if (showCvEditor) {
+        AlertDialog(
+            onDismissRequest = { showCvEditor = false },
+            title = { Text("My CV for Capilo") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Paste or type your CV here. This is separate from the uploaded CV used by Specific Task.", fontSize = 12.sp)
+                    OutlinedTextField(
+                        value = cvDraft,
+                        onValueChange = { cvDraft = it },
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 180.dp, max = 360.dp),
+                        placeholder = { Text("Paste your CV text here…") },
+                        minLines = 7,
+                        maxLines = 14
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { onSaveCapiloCv(cvDraft); showCvEditor = false }) { Text("Save CV") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showCvEditor = false }) { Text("Cancel") }
+            }
+        )
     }
 }
 

@@ -70,7 +70,7 @@ exports.handler = async event => {
             spoken: saved.features?.spoken !== false,
             transcription: saved.features?.transcription !== false
           },
-          freeTrialLimit: Number.isInteger(saved.freeTrialLimit) ? saved.freeTrialLimit : DEFAULTS.freeTrialLimit,
+          freeTrialLimit: DEFAULTS.freeTrialLimit,
           pricing: normalizeCatalog(Array.isArray(saved.pricing) ? saved.pricing : DEFAULTS.pricing),
           bundleDiscountPercent: Number.isInteger(saved.bundleDiscountPercent) ? saved.bundleDiscountPercent : DEFAULTS.bundleDiscountPercent,
           backendUrl: validBackendUrl(saved.backendUrl) ? saved.backendUrl : DEFAULTS.backendUrl,
@@ -98,7 +98,7 @@ exports.handler = async event => {
     const backendUrl = body.backendUrl === undefined ? null : String(body.backendUrl).trim();
     if (backendUrl !== null && !validBackendUrl(backendUrl)) return json(400, { error: 'Backend URL must be a valid HTTPS AskScreen function URL ending in /ask-screen.' });
     const features = body.features || {};
-    const freeTrialLimit = body.freeTrialLimit;
+    const freeTrialLimit = DEFAULTS.freeTrialLimit;
     let pricing;
     let bundleDiscountPercent;
     try {
@@ -113,9 +113,6 @@ exports.handler = async event => {
     if (announcement.length > 240) return json(400, { error: 'Announcement must not exceed 240 characters.' });
     if (typeof features.screen !== 'boolean' || typeof features.spoken !== 'boolean' || typeof features.transcription !== 'boolean') {
       return json(400, { error: 'Choose enabled or disabled for every feature.' });
-    }
-    if (!Number.isInteger(freeTrialLimit) || freeTrialLimit < 0 || freeTrialLimit > 10) {
-      return json(400, { error: 'Free-trial limit must be a whole number from 0 to 10.' });
     }
     const settings = { announcement, features, freeTrialLimit, ...(backendUrl !== null ? { backendUrl } : {}), ...(pricing ? { pricing } : {}), ...(bundleDiscountPercent !== null ? { bundleDiscountPercent } : {}), updatedAt: admin.firestore.FieldValue.serverTimestamp(), updatedBy: email };
     await ref.set(settings, { merge: true });

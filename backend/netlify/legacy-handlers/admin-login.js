@@ -71,7 +71,7 @@ exports.handler = async event => {
       return json(403, { error: 'The administrator account is disabled in Firebase. Enable it in Authentication to continue.' });
     }
     const token = createAdminSession(user);
-    return json(200, { success: true, token, expiresIn: 28800, email });
+    return json(200, { success: true, token, expiresIn: 604800, email });
   } catch (error) {
     const status = error.statusCode || (error.message === 'AUTH_NOT_CONFIGURED' || error.message === 'ADMIN_ACCESS_NOT_CONFIGURED' ? 503 : 500);
     console.error('[Admin Login] Request failed:', error.message);

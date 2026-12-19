@@ -36,6 +36,7 @@ import androidx.compose.ui.unit.sp
 import com.example.ui.screens.AccountScreen
 import com.example.ui.screens.AdminScreen
 import com.example.ui.screens.HistoryScreen
+import com.example.ui.screens.MeetingModeScreen
 import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.SettingsScreen
 import com.example.ui.screens.SupportScreen
@@ -57,10 +58,13 @@ enum class NavigationTab(val label: String, val icon: ImageVector) {
 }
 
 class MainActivity : ComponentActivity() {
+    // Floating Interview/Meeting workspace intents are handled by the existing onNewIntent override.
     private var currentSelectedTab = mutableStateOf(NavigationTab.HOME)
+    private var pendingWorkspace = mutableStateOf<String?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        pendingWorkspace.value = intent.getStringExtra("open_workspace")
         applyClassroomPrivacyFlag()
 
         com.example.util.configureAppCheck(this, intent)
@@ -73,6 +77,15 @@ class MainActivity : ComponentActivity() {
                 var selectedTab by remember { currentSelectedTab }
                 var showAdminScreen by remember { mutableStateOf(false) }
                 var showSupportScreen by remember { mutableStateOf(false) }
+                var showCapiloMode by remember { mutableStateOf(false) }
+                LaunchedEffect(pendingWorkspace.value) {
+                    when (pendingWorkspace.value) {
+                        // Legacy interview and meeting links are kept compatible, but now
+                        // open the unified Capilo experience instead of separate workspaces.
+                        "interview", "meeting", "capilo" -> showCapiloMode = true
+                    }
+                    pendingWorkspace.value = null
+                }
                 var availableUpdate by remember { mutableStateOf<Map<String, String>?>(null) }
                 var updateBusy by remember { mutableStateOf(false) }
                 var updateError by remember { mutableStateOf<String?>(null) }
@@ -109,6 +122,8 @@ class MainActivity : ComponentActivity() {
                     AdminScreen(onBack = { showAdminScreen = false })
                 } else if (showSupportScreen) {
                     SupportScreen(onBack = { showSupportScreen = false })
+                } else if (showCapiloMode) {
+                    MeetingModeScreen(onBack = { showCapiloMode = false }, workspaceKey = "capilo", displayTitle = "CAPILO")
                 } else {
                     Scaffold(
                         modifier = Modifier.fillMaxSize(),
@@ -144,7 +159,9 @@ class MainActivity : ComponentActivity() {
                             when (selectedTab) {
                                 NavigationTab.HOME -> HomeScreen(
                                     onNavigateToUpload = { selectedTab = NavigationTab.UPLOAD },
-                                    onNavigateToSettings = { selectedTab = NavigationTab.SETTINGS }
+                                    onNavigateToSettings = { selectedTab = NavigationTab.SETTINGS },
+                                    onOpenInterviewMode = { showCapiloMode = true },
+                                    onOpenMeetingMode = { showCapiloMode = true }
                                 )
                                 NavigationTab.UPLOAD -> UploadScreen()
                                 NavigationTab.WORK -> WorkCentreScreen()
@@ -335,6 +352,7 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        pendingWorkspace.value = intent.getStringExtra("open_workspace")
         if (intent.getBooleanExtra("open_subscription_checkout", false)) {
             currentSelectedTab.value = NavigationTab.ACCOUNT
         }

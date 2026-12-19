@@ -2,7 +2,11 @@ package com.example.data.local
 
 import android.content.Context
 import android.content.SharedPreferences
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
+import android.util.Base64
 import com.example.data.model.WindowSizePreset
+import com.google.firebase.auth.FirebaseAuth
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.Dispatchers
@@ -11,6 +15,11 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONObject
 import java.util.concurrent.TimeUnit
+import java.security.KeyStore
+import javax.crypto.Cipher
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
+import javax.crypto.spec.GCMParameterSpec
 
 class PreferencesManager(context: Context) {
     private val prefs: SharedPreferences =
@@ -38,12 +47,85 @@ class PreferencesManager(context: Context) {
         private const val KEY_AUTO_MONITOR_INTERVAL = "auto_monitor_interval_ms"
         private const val KEY_AUDIO_LANGUAGE_TAG = "audio_language_tag"
         private const val KEY_CLASSROOM_PRIVACY_MODE = "classroom_privacy_mode"
+        private const val KEY_FEASIBLE_MODE = "feasible_mode"
+        private const val KEY_CLASS_MODE = "class_mode"
+        private const val KEY_SPECIFIC_TASK_ENABLED = "specific_task_enabled"
+        private const val KEY_SPECIFIC_TASK_TEXT = "specific_task_text"
+        private const val KEY_CV_DOCUMENT_URI = "cv_document_uri"
+        private const val KEY_CAPILO_CV_TEXT = "capilo_cv_text"
+        private const val KEY_INTERFACE_VISIBLE = "interface_visible"
+        private const val ADMIN_SESSION_KEY_ALIAS = "askscreen_admin_session_aes"
+        private const val ADMIN_SESSION_IV = "admin_session_iv"
+        private const val ADMIN_SESSION_CIPHERTEXT = "admin_session_ciphertext"
+        private val adminSessionLock = Any()
         const val DEFAULT_BACKEND_URL = "https://domaskscreenai.netlify.app/.netlify/functions/ask-screen"
         const val BOOTSTRAP_ADMIN_SETTINGS_URL = "https://domaskscreenai.netlify.app/.netlify/functions/admin-settings"
     }
 
+    /** Stores only the administrator bearer session, encrypted with an Android Keystore AES-GCM key. */
+    private val adminSessionPrefs: SharedPreferences =
+        context.getSharedPreferences("askscreen_admin_secure", Context.MODE_PRIVATE)
+
+    var adminSessionToken: String
+        get() = synchronized(adminSessionLock) {
+            try {
+                val ivText = adminSessionPrefs.getString(ADMIN_SESSION_IV, null) ?: return@synchronized ""
+                val cipherText = adminSessionPrefs.getString(ADMIN_SESSION_CIPHERTEXT, null) ?: return@synchronized ""
+                val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+                cipher.init(Cipher.DECRYPT_MODE, getOrCreateAdminSessionKey(), GCMParameterSpec(128, Base64.decode(ivText, Base64.NO_WRAP)))
+                String(cipher.doFinal(Base64.decode(cipherText, Base64.NO_WRAP)), Charsets.UTF_8)
+            } catch (_: Exception) {
+                adminSessionPrefs.edit().clear().commit()
+                ""
+            }
+        }
+        set(value) = synchronized(adminSessionLock) {
+            if (value.isBlank()) {
+                adminSessionPrefs.edit().clear().commit()
+            } else {
+                val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+                cipher.init(Cipher.ENCRYPT_MODE, getOrCreateAdminSessionKey())
+                val encrypted = cipher.doFinal(value.toByteArray(Charsets.UTF_8))
+                val saved = adminSessionPrefs.edit()
+                    .putString(ADMIN_SESSION_IV, Base64.encodeToString(cipher.iv, Base64.NO_WRAP))
+                    .putString(ADMIN_SESSION_CIPHERTEXT, Base64.encodeToString(encrypted, Base64.NO_WRAP))
+                    .commit()
+                if (!saved) throw IllegalStateException("Could not securely save the administrator session.")
+            }
+            Unit
+        }
+
+    fun clearAdminSessionToken() { adminSessionToken = "" }
+
+    private fun getOrCreateAdminSessionKey(): SecretKey {
+        val keyStore = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        (keyStore.getKey(ADMIN_SESSION_KEY_ALIAS, null) as? SecretKey)?.let { return it }
+        val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
+        generator.init(
+            KeyGenParameterSpec.Builder(
+                ADMIN_SESSION_KEY_ALIAS,
+                KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT
+            )
+                .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+                .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+                .setRandomizedEncryptionRequired(true)
+                .build()
+        )
+        return generator.generateKey()
+    }
+
     private val _assistantEnabledFlow = MutableStateFlow(isAssistantEnabled)
     val assistantEnabledFlow: StateFlow<Boolean> = _assistantEnabledFlow
+    private val _feasibleModeFlow = MutableStateFlow(prefs.getBoolean(KEY_FEASIBLE_MODE, true))
+    val feasibleModeFlow: StateFlow<Boolean> = _feasibleModeFlow
+    private val _classModeFlow = MutableStateFlow(prefs.getBoolean(KEY_CLASS_MODE, false))
+    val classModeFlow: StateFlow<Boolean> = _classModeFlow
+    private val _specificTaskEnabledFlow = MutableStateFlow(prefs.getBoolean(KEY_SPECIFIC_TASK_ENABLED, false))
+    val specificTaskEnabledFlow: StateFlow<Boolean> = _specificTaskEnabledFlow
+    private val _specificTaskInstructionsFlow = MutableStateFlow(prefs.getString(KEY_SPECIFIC_TASK_TEXT, "") ?: "")
+    val specificTaskInstructionsFlow: StateFlow<String> = _specificTaskInstructionsFlow
+    private val _interfaceVisibleFlow = MutableStateFlow(prefs.getBoolean(KEY_INTERFACE_VISIBLE, true))
+    val interfaceVisibleFlow: StateFlow<Boolean> = _interfaceVisibleFlow
 
     var isAssistantEnabled: Boolean
         get() = prefs.getBoolean(KEY_ASSISTANT_ENABLED, false)
@@ -157,6 +239,45 @@ class PreferencesManager(context: Context) {
         get() = prefs.getBoolean(KEY_CLASSROOM_PRIVACY_MODE, false)
         set(value) = prefs.edit().putBoolean(KEY_CLASSROOM_PRIVACY_MODE, value).apply()
 
+    /** Feasible mode asks for practical solutions; false selects Infeasible analysis mode. */
+    var isFeasibleMode: Boolean
+        get() = prefs.getBoolean(KEY_FEASIBLE_MODE, true)
+        set(value) { prefs.edit().putBoolean(KEY_FEASIBLE_MODE, value).apply(); _feasibleModeFlow.value = value }
+
+    /** Class Mode adapts answers to classroom and learning tasks. */
+    var isClassMode: Boolean
+        get() = prefs.getBoolean(KEY_CLASS_MODE, false)
+        set(value) { prefs.edit().putBoolean(KEY_CLASS_MODE, value).apply(); _classModeFlow.value = value }
+
+    var isSpecificTaskEnabled: Boolean
+        get() = prefs.getBoolean(KEY_SPECIFIC_TASK_ENABLED, false)
+        set(value) { prefs.edit().putBoolean(KEY_SPECIFIC_TASK_ENABLED, value).apply(); _specificTaskEnabledFlow.value = value }
+
+    var specificTaskInstructions: String
+        get() = prefs.getString(KEY_SPECIFIC_TASK_TEXT, "") ?: ""
+        set(value) { prefs.edit().putString(KEY_SPECIFIC_TASK_TEXT, value).apply(); _specificTaskInstructionsFlow.value = value }
+
+    /** CV text saved separately for Capilo; never replaces the uploaded Specific Task CV. */
+    var capiloCvText: String
+        get() {
+            val accountKey = FirebaseAuth.getInstance().currentUser?.uid ?: "guest"
+            return prefs.getString("${KEY_CAPILO_CV_TEXT}_${accountKey}", "") ?: ""
+        }
+        set(value) {
+            val accountKey = FirebaseAuth.getInstance().currentUser?.uid ?: "guest"
+            prefs.edit().putString("${KEY_CAPILO_CV_TEXT}_${accountKey}", value.trim()).apply()
+        }
+
+    /** Visible Mode shows assistant overlays; Invisible Mode hides overlays but never Android's foreground notification or privacy indicators. */
+    var isInterfaceVisible: Boolean
+        get() = prefs.getBoolean(KEY_INTERFACE_VISIBLE, true)
+        set(value) { prefs.edit().putBoolean(KEY_INTERFACE_VISIBLE, value).apply(); _interfaceVisibleFlow.value = value }
+
+    /** Persistable CV document selected by the user in Settings. */
+    var cvDocumentUri: String
+        get() = prefs.getString(KEY_CV_DOCUMENT_URI, "") ?: ""
+        set(value) = prefs.edit().putString(KEY_CV_DOCUMENT_URI, value).apply()
+
     /** Speech recognition language: device default, English (Nigeria), or Yoruba (Nigeria). */
     var audioLanguageTag: String
         get() = prefs.getString(KEY_AUDIO_LANGUAGE_TAG, "") ?: ""
@@ -165,4 +286,12 @@ class PreferencesManager(context: Context) {
     var autoMonitorIntervalMs: Long
         get() = prefs.getLong(KEY_AUTO_MONITOR_INTERVAL, 2200L).coerceIn(1500L, 10000L)
         set(value) = prefs.edit().putLong(KEY_AUTO_MONITOR_INTERVAL, value.coerceIn(1500L, 10000L)).apply()
+
+    /** Separate local conversation stores for the general assistant and each floating workspace. */
+    fun getWorkspaceHistory(workspaceKey: String): String =
+        prefs.getString("workspace_history_${workspaceKey}", "[]") ?: "[]"
+
+    fun saveWorkspaceHistory(workspaceKey: String, serializedMessages: String) {
+        prefs.edit().putString("workspace_history_${workspaceKey}", serializedMessages).apply()
+    }
 }

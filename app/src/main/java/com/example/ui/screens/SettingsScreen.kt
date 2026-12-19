@@ -5,6 +5,8 @@ import android.widget.Toast
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -36,6 +38,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import org.json.JSONObject
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -56,8 +59,24 @@ fun SettingsScreen() {
     var monitorInterval by remember { mutableFloatStateOf(prefs.autoMonitorIntervalMs.toFloat() / 1000f) }
     var audioLanguageTag by remember { mutableStateOf(prefs.audioLanguageTag) }
     var isClassroomPrivacyMode by remember { mutableStateOf(prefs.isClassroomPrivacyMode) }
+    val isFeasibleMode by prefs.feasibleModeFlow.collectAsState()
+    val isClassMode by prefs.classModeFlow.collectAsState()
+    val isSpecificTaskEnabled by prefs.specificTaskEnabledFlow.collectAsState()
+    val specificTaskInstructions by prefs.specificTaskInstructionsFlow.collectAsState()
+    val isInterfaceVisible by prefs.interfaceVisibleFlow.collectAsState()
+    var cvDocumentUri by remember { mutableStateOf(prefs.cvDocumentUri) }
+
+    val cvDocumentPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            runCatching { context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+            cvDocumentUri = uri.toString()
+            prefs.cvDocumentUri = cvDocumentUri
+            Toast.makeText(context, "Specific Task CV saved in Settings.", Toast.LENGTH_SHORT).show()
+        }
+    }
 
     var isTestingConnection by remember { mutableStateOf(false) }
+    var backendHealthMessage by remember { mutableStateOf("Not checked yet.") }
 
     Column(
         modifier = Modifier
@@ -103,6 +122,92 @@ fun SettingsScreen() {
                 )
             }
             Text("Protected content may appear black or blocked to viewers. Other phone content and notifications are not hidden.", fontSize = 10.sp, color = Slate400, lineHeight = 15.sp)
+        }
+
+        Spacer(modifier = Modifier.height(16.dp))
+
+        SettingsCard(title = "Interface Visibility", icon = Icons.Default.Visibility) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(if (isInterfaceVisible) "Visible Mode" else "Invisible Mode", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    Text(
+                        if (isInterfaceVisible) "Show the floating assistant and answer overlays." else "Hide the floating bubble, answer window and quick-action menu.",
+                        color = Slate400, fontSize = 11.sp, lineHeight = 16.sp
+                    )
+                }
+                Switch(
+                    checked = isInterfaceVisible,
+                    onCheckedChange = { visible ->
+                        prefs.isInterfaceVisible = visible
+                        AskScreenOverlayService.refreshInterfaceVisibility()
+                        Toast.makeText(context, if (visible) "Visible Mode enabled." else "Invisible Mode enabled. Use the app or persistent notification to restore.", Toast.LENGTH_LONG).show()
+                    },
+                    colors = SwitchDefaults.colors(checkedTrackColor = ElectricCyan)
+                )
+            }
+            Text(
+                "Invisible Mode does not stop the assistant or hide Android's persistent foreground notification, microphone indicator, or screen-capture indicator. Use the notification's Show Assistant action or reopen Settings to restore Visible Mode.",
+                color = Slate400, fontSize = 10.sp, lineHeight = 15.sp
+            )
+        }
+
+        Spacer(modifier = Modifier.height(16.dp))
+
+        SettingsCard(title = "Assistant Modes & Specific Task", icon = Icons.Default.Tune) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Feasible Mode", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    Text("Prioritize practical actions that can realistically be completed.", color = Slate400, fontSize = 11.sp)
+                }
+                Switch(checked = isFeasibleMode, onCheckedChange = { prefs.isFeasibleMode = it }, colors = SwitchDefaults.colors(checkedTrackColor = ElectricCyan))
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Infeasible Mode", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    Text("Explain honestly when a task cannot be completed under the stated conditions.", color = Slate400, fontSize = 11.sp)
+                }
+                Switch(checked = !isFeasibleMode, onCheckedChange = { prefs.isFeasibleMode = !it }, colors = SwitchDefaults.colors(checkedTrackColor = ElectricCyan))
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Class Mode", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                    Text("Adapt answers to classroom lessons and learning activities.", color = Slate400, fontSize = 11.sp)
+                }
+                Switch(checked = isClassMode, onCheckedChange = { prefs.isClassMode = it }, colors = SwitchDefaults.colors(checkedTrackColor = ElectricCyan))
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Text("Specific Task Mode", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                Switch(checked = isSpecificTaskEnabled, onCheckedChange = { prefs.isSpecificTaskEnabled = it }, colors = SwitchDefaults.colors(checkedTrackColor = ElectricCyan))
+            }
+            OutlinedTextField(
+                value = specificTaskInstructions,
+                onValueChange = { prefs.specificTaskInstructions = it },
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text("Saved specific task instructions") },
+                placeholder = { Text("Enter the exact task, format or answer rules…") },
+                minLines = 3,
+                colors = OutlinedTextFieldDefaults.colors(focusedTextColor = Color.White, unfocusedTextColor = Color.White, focusedBorderColor = ElectricCyan, unfocusedBorderColor = Slate700)
+            )
+            Text("The main-screen switch and this saved instruction are synchronized.", color = Slate400, fontSize = 10.sp)
+        }
+
+        Spacer(modifier = Modifier.height(16.dp))
+
+        SettingsCard(title = "CV & Résumé", icon = Icons.Default.Description) {
+            Text(if (cvDocumentUri.isBlank()) "No Specific Task CV uploaded." else "CV document saved in Settings.", color = if (cvDocumentUri.isBlank()) Slate400 else ElectricCyan, fontSize = 12.sp)
+            Text("Upload the CV used by Specific Task when that mode is enabled. Capilo has a separate My Text CV box inside its floating panel. Answers must use only facts supported by the relevant CV and must never invent qualifications or work experience.", color = Slate400, fontSize = 11.sp, lineHeight = 16.sp)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                Button(onClick = { cvDocumentPicker.launch(arrayOf("application/pdf", "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "text/plain", "application/octet-stream", "*/*")) }, modifier = Modifier.weight(1f), colors = ButtonDefaults.buttonColors(containerColor = ElectricCyan)) {
+                    Text(if (cvDocumentUri.isBlank()) "Upload CV" else "Replace CV", color = Slate950)
+                }
+                if (cvDocumentUri.isNotBlank()) {
+                    OutlinedButton(onClick = { cvDocumentUri = ""; prefs.cvDocumentUri = "" }) { Text("Remove") }
+                }
+            }
         }
 
         Spacer(modifier = Modifier.height(16.dp))
@@ -220,6 +325,46 @@ fun SettingsScreen() {
                     )
                 }
             }
+        }
+
+        Spacer(modifier = Modifier.height(16.dp))
+
+        SettingsCard(title = "Backend & AI Service Check", icon = Icons.Default.CloudDone) {
+            Text("Check whether the AskScreen backend is reachable and which provider integrations are configured. This check does not send an AI question or consume your AI trial.", color = Slate400, fontSize = 11.sp, lineHeight = 16.sp)
+            Text(backendHealthMessage, color = Color.White, fontSize = 12.sp)
+            Button(
+                onClick = {
+                    scope.launch {
+                        isTestingConnection = true
+                        backendHealthMessage = "Checking backend…"
+                        val message = withContext(Dispatchers.IO) {
+                            runCatching {
+                                val askUrl = prefs.backendUrl.trim()
+                                val healthUrl = askUrl.replace(Regex("/ask-screen/?$"), "/health")
+                                if (healthUrl == askUrl || !healthUrl.startsWith("https://")) {
+                                    throw IllegalStateException("The centrally managed backend URL is invalid.")
+                                }
+                                val request = Request.Builder().url(healthUrl).get().build()
+                                OkHttpClient().newCall(request).execute().use { response ->
+                                    val body = response.body?.string().orEmpty()
+                                    if (!response.isSuccessful) throw IllegalStateException("Backend health check returned HTTP ${response.code}.")
+                                    val json = JSONObject(body)
+                                    if (json.optString("status") != "ok") throw IllegalStateException("Backend health check did not return OK.")
+                                    val providers = json.optJSONObject("providers") ?: JSONObject()
+                                    val configured = providers.keys().asSequence()
+                                        .filter { providers.optBoolean(it, false) }.toList()
+                                    "Backend online. Configured integrations: ${configured.joinToString().ifBlank { "none" }}. This confirms server availability and configuration only—not provider response, available quota or zero-cost usage."
+                                }
+                            }.getOrElse { "Backend check failed: ${it.message ?: "unknown error"}" }
+                        }
+                        backendHealthMessage = message
+                        isTestingConnection = false
+                    }
+                },
+                enabled = !isTestingConnection,
+                modifier = Modifier.fillMaxWidth(),
+                colors = ButtonDefaults.buttonColors(containerColor = ElectricCyan)
+            ) { Text(if (isTestingConnection) "Checking…" else "Check Backend Status", color = Slate950) }
         }
 
         Spacer(modifier = Modifier.height(16.dp))

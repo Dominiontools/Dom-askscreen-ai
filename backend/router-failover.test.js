@@ -16,7 +16,7 @@ async function run() {
     'GEMINI_API_KEY', 'GEMINI_API_KEY2', 'GEMINI_API_KEY3',
     'GEMINI_API_KEY_4', 'GEMINI_API_KEY_5', 'GEMINI_API_KEY_6',
     'CLOUDFLARE_API_TOKEN', 'CLOUDFLARE_API_KEY', 'CLOUDFLARE_ACCOUNT_ID',
-    'CLOUDFLARE_MODEL', 'CLOUDFLARE_VISION_MODEL',
+    'CLOUDFLARE_MODEL', 'CLOUDFLARE_VISION_MODEL', 'ENABLE_CLOUDFLARE_AI',
     'OPENROUTER_API_KEY', 'GROQ_API_KEY', 'COHERE_API_KEY',
     'NVIDIA_API_KEY', 'ZAI_API_KEY', 'CUSTOM1_API_KEY',
     'CUSTOM1_BASE_URL', 'CUSTOM1_MODEL'
@@ -31,11 +31,13 @@ async function run() {
   process.env.GEMINI_API_KEY_5 = 'test-gemini-key-5';
   process.env.GEMINI_API_KEY_6 = 'test-gemini-key-6';
   process.env.CLOUDFLARE_API_TOKEN = 'test-cloudflare-token';
+  delete process.env.ENABLE_CLOUDFLARE_AI;
+  process.env.GROQ_API_KEY = 'test-groq-key';
   process.env.CLOUDFLARE_ACCOUNT_ID = 'test-cloudflare-account';
   delete process.env.CLOUDFLARE_API_KEY;
   delete process.env.CLOUDFLARE_MODEL;
   delete process.env.CLOUDFLARE_VISION_MODEL;
-  for (const key of ['OPENROUTER_API_KEY', 'GROQ_API_KEY', 'COHERE_API_KEY',
+  for (const key of ['OPENROUTER_API_KEY', 'COHERE_API_KEY',
     'NVIDIA_API_KEY', 'ZAI_API_KEY', 'CUSTOM1_API_KEY', 'CUSTOM1_BASE_URL', 'CUSTOM1_MODEL']) {
     delete process.env[key];
   }
@@ -43,13 +45,23 @@ async function run() {
   try {
     const image = { mimeType: 'image/jpeg', data: Buffer.from('test image').toString('base64') };
     const imageProviders = _test.getProviders({ images: [image], files: [], audio: null });
-    assert.deepEqual(imageProviders.map(p => p.name), ['Gemini', 'Cloudflare']);
-    assert.equal(imageProviders[1].model, '@cf/qwen/qwen3.8-27b');
+    assert.deepEqual(imageProviders.map(p => p.name), ['Gemini', 'Groq']);
+    assert.equal(typeof imageProviders[0].model, 'string');
+    assert.ok(imageProviders[0].model.length > 0);
+    assert.equal(imageProviders[1].model, 'qwen/qwen3.8-27b');
     const textProviders = _test.getProviders({ images: [], files: [], audio: null });
-    assert.deepEqual(textProviders.map(p => p.name), ['Gemini', 'Cloudflare']);
-    assert.equal(textProviders[1].model, '@cf/zai-org/glm-4.7-flash');
-    console.log('PASS only free Gemini and Cloudflare providers are enabled; Cloudflare uses free-tier text and vision models');
+    assert.deepEqual(textProviders.map(p => p.name), ['Gemini', 'Groq']);
+    assert.equal(typeof textProviders[0].model, 'string');
+    assert.ok(textProviders[0].model.length > 0);
+    assert.equal(textProviders[1].model, 'qwen/qwen3.8-27b');
+    const pdfProviders = _test.getProviders({ images: [], files: [{ mimeType: 'application/pdf', data: 'cGRm' }], audio: null });
+    assert.deepEqual(pdfProviders.map(p => p.name), ['Gemini']);
+    console.log('PASS paid Cloudflare is disabled by default; Gemini and Groq remain available, PDF/audio uses Gemini');
 
+    // Isolate the Gemini key-rotation test from the two non-Google providers.
+    delete process.env.GROQ_API_KEY;
+    delete process.env.CLOUDFLARE_API_TOKEN;
+    delete process.env.CLOUDFLARE_ACCOUNT_ID;
     let quotaCalls = 0;
     global.fetch = async (url, options) => {
       if (!String(url).includes('generativelanguage.googleapis.com')) throw new Error('Unexpected provider URL: ' + url);
@@ -73,35 +85,58 @@ async function run() {
     assert.equal(quotaResult.diagnostics.activeKeySlot, 6);
     console.log('PASS quota errors rotate through all six Gemini keys');
 
-    let geminiCalls = 0;
-    let cloudflareCalls = 0;
+    process.env.GROQ_API_KEY = 'test-groq-key';
+    process.env.CLOUDFLARE_API_TOKEN = 'test-cloudflare-token';
+    process.env.CLOUDFLARE_ACCOUNT_ID = 'test-cloudflare-account';
+    process.env.ENABLE_CLOUDFLARE_AI = 'true';
+    let cloudflareTextCalls = 0;
     global.fetch = async (url, options) => {
-      if (String(url).includes('generativelanguage.googleapis.com')) {
-        geminiCalls++;
-        return new Response(JSON.stringify({ error: { message: 'Temporary Gemini service outage' } }), {
+      assert.ok(String(url).includes('api.cloudflare.com'));
+      const body = JSON.parse(options.body);
+      assert.equal(body.model, '@cf/mistralai/mistral-small-3.1-24b-instruct');
+      cloudflareTextCalls++;
+      return new Response(JSON.stringify({
+        choices: [{ message: { content: 'Cloudflare answered the text request.' }, finish_reason: 'stop' }]
+      }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+    };
+    const cloudflareTextResult = await routeRequest({
+      prompt: 'Test primary text route', history: [], images: [], files: [], audio: null, requestedModel: ''
+    });
+    assert.equal(cloudflareTextResult.provider, 'Cloudflare');
+    assert.equal(cloudflareTextCalls, 1);
+    console.log('PASS Cloudflare handles text requests first');
+
+    let geminiFallbackCalls = 0;
+    let groqFallbackCalls = 0;
+    let cloudflareFailureCalls = 0;
+    global.fetch = async (url, options) => {
+      if (String(url).includes('api.cloudflare.com')) {
+        cloudflareFailureCalls++;
+        return new Response(JSON.stringify({ error: { message: 'Temporary Cloudflare outage' } }), {
           status: 503, headers: { 'Content-Type': 'application/json' }
         });
       }
-      if (String(url).includes('api.cloudflare.com')) {
-        cloudflareCalls++;
-        const body = JSON.parse(options.body);
-        assert.equal(body.model, '@cf/qwen/qwen3.8-27b');
-        assert.ok(body.messages.some(message => Array.isArray(message.content) &&
-          message.content.some(part => part.type === 'image_url')));
+      if (String(url).includes('generativelanguage.googleapis.com')) {
+        geminiFallbackCalls++;
         return new Response(JSON.stringify({
-          choices: [{ message: { content: 'The screen contains a sample document.' }, finish_reason: 'stop' }]
+          candidates: [{ content: { parts: [{ text: 'Gemini fallback answered.' }] }, finishReason: 'STOP' }]
         }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+      }
+      if (String(url).includes('api.groq.com')) {
+        groqFallbackCalls++;
+        throw new Error('Groq should not be reached after Gemini succeeds');
       }
       throw new Error('Unexpected provider URL: ' + url);
     };
-    const visionResult = await routeRequest({
-      prompt: 'Describe this screen', history: [], images: [image], files: [], audio: null, requestedModel: ''
+    const fallbackResult = await routeRequest({
+      prompt: 'Test provider fallback', history: [], images: [], files: [], audio: null, requestedModel: ''
     });
-    assert.equal(geminiCalls, 6, 'Temporary Gemini failures should rotate through all six account keys');
-    assert.equal(cloudflareCalls, 1, 'Cloudflare vision should be tried after all Gemini keys fail');
-    assert.equal(visionResult.provider, 'Cloudflare');
-    assert.match(visionResult.answer, /sample document/);
-    console.log('PASS six Gemini 503 failures fall through to Cloudflare vision');
+    assert.equal(cloudflareFailureCalls, 1);
+    assert.equal(geminiFallbackCalls, 1);
+    assert.equal(groqFallbackCalls, 0);
+    assert.equal(fallbackResult.provider, 'Gemini');
+    assert.match(fallbackResult.answer, /Gemini fallback/);
+    console.log('PASS Cloudflare outage falls back to Gemini before other compatible providers');
 
   } finally {
     global.fetch = originalFetch;

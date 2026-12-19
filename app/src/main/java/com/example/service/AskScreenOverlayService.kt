@@ -46,6 +46,8 @@ import com.example.ui.overlay.OverlayLifecycleOwner
 import com.example.ui.overlay.RegionSelectionOverlayView
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
+import org.json.JSONArray
+import org.json.JSONObject
 import kotlinx.coroutines.sync.Mutex
 
 class AskScreenOverlayService : Service() {
@@ -62,10 +64,22 @@ class AskScreenOverlayService : Service() {
         const val ACTION_VOICE_INPUT = "com.example.action.VOICE_INPUT"
         const val ACTION_READ_AND_LISTEN = "com.example.action.READ_AND_LISTEN"
         const val ACTION_TOGGLE_BUBBLE = "com.example.action.TOGGLE_BUBBLE"
+        const val ACTION_TOGGLE_INTERFACE_VISIBILITY = "com.example.action.TOGGLE_INTERFACE_VISIBILITY"
         const val ACTION_AUTO_START = "com.example.action.AUTO_START"
         const val ACTION_AUTO_PAUSE = "com.example.action.AUTO_PAUSE"
         const val ACTION_AUTO_RESUME = "com.example.action.AUTO_RESUME"
         const val ACTION_AUTO_STOP = "com.example.action.AUTO_STOP"
+
+        /** Apply the saved Visible/Invisible Mode immediately when changed in Settings or Home. */
+        fun refreshInterfaceVisibility() {
+            instance?.let { service ->
+                service.applyInterfaceVisibilityMode()
+                service.updateAssistantNotification(
+                    if (service.prefs.isInterfaceVisible) "Visible Mode — assistant overlays restored"
+                    else "Invisible Mode — assistant overlays hidden"
+                )
+            }
+        }
 
         /** Reapply secure-window flags after the user changes Classroom Privacy Mode. */
         fun refreshPrivacyMode() {
@@ -123,9 +137,14 @@ class AskScreenOverlayService : Service() {
     private val bubbleState = MutableStateFlow(BubbleState.IDLE)
     private val sessionMessages = MutableStateFlow<List<ChatMessage>>(emptyList())
     private val liveCaptions = MutableStateFlow("")
+    private val isTranscriptionActive = MutableStateFlow(false)
+    private val isTranscriptionPaused = MutableStateFlow(false)
     private val currentPreset = MutableStateFlow(WindowSizePreset.MEDIUM)
+    private val floatingWorkspaceTitle = MutableStateFlow("Dominion Ask AI")
+    private var activeFloatingWorkspaceKey = "general"
     private var isBubbleVisible = true
     private var isAnswerWindowVisible = false
+    private var answerWindowWasVisibleBeforeInvisible = false
     private var isQuickMenuVisible = false
     private var autoMonitorJob: Job? = null
     @Volatile private var autoMonitorPaused = false
@@ -139,6 +158,8 @@ class AskScreenOverlayService : Service() {
     private val listeningSessionSegments = mutableListOf<String>()
     private val listeningSessionFrames = mutableListOf<Bitmap>()
     private var listeningSessionFinalizing = false
+    // Retain the last completed floating Meeting Assistant transcript for follow-up questions.
+    private var lastCompletedMeetingTranscript = ""
     // Kept for transcription mode, which intentionally writes transcript-only entries.
     private val audioAnswerMutex = Mutex()
 
@@ -198,6 +219,12 @@ class AskScreenOverlayService : Service() {
         com.example.util.configureAppCheck(this)
         windowManager = getSystemService(Context.WINDOW_SERVICE) as WindowManager
         prefs = PreferencesManager(this)
+        sessionMessages.value = restoreWorkspaceMessages(activeFloatingWorkspaceKey)
+        serviceScope.launch {
+            sessionMessages.collect { messages ->
+                prefs.saveWorkspaceHistory(activeFloatingWorkspaceKey, serializeWorkspaceMessages(messages))
+            }
+        }
         repository = AskScreenRepository(this)
         screenCaptureManager = ScreenCaptureManager(this)
         audioCaptureManager = AudioCaptureManager(this)
@@ -221,6 +248,7 @@ class AskScreenOverlayService : Service() {
 
         createFloatingBubble()
         currentPreset.value = prefs.windowPreset
+        applyInterfaceVisibilityMode()
     }
 
     private fun updateMetrics() {
@@ -244,6 +272,11 @@ class AskScreenOverlayService : Service() {
             ACTION_VOICE_INPUT -> startVoiceInput()
             ACTION_READ_AND_LISTEN -> startReadAndListenAction()
             ACTION_TOGGLE_BUBBLE -> toggleBubbleVisibility()
+            ACTION_TOGGLE_INTERFACE_VISIBILITY -> {
+                prefs.isInterfaceVisible = !prefs.isInterfaceVisible
+                applyInterfaceVisibilityMode()
+                updateAssistantNotification(if (prefs.isInterfaceVisible) "Visible Mode — assistant overlays restored" else "Invisible Mode — assistant overlays hidden")
+            }
             ACTION_AUTO_START -> startAutoMonitor()
             ACTION_AUTO_PAUSE -> pauseAutoMonitor()
             ACTION_AUTO_RESUME -> resumeAutoMonitor()
@@ -308,8 +341,9 @@ class AskScreenOverlayService : Service() {
             layoutParams = params,
             prefs = prefs,
             onTap = {
-                // Tap: Instant "Read Screen"
-                startReadScreenAction()
+                // Open the live Capilo assistant directly from the persistent bubble.
+                switchFloatingWorkspace("Capilo", "Capilo is ready. Listen, view the transcript and ask questions here.")
+                showAnswerWindow()
             },
             onLongPress = {
                 // Long press: Quick action menu
@@ -320,7 +354,8 @@ class AskScreenOverlayService : Service() {
 
         try {
             windowManager.addView(bubble, params)
-            isBubbleVisible = true
+            isBubbleVisible = prefs.isInterfaceVisible
+            bubble.visibility = if (isBubbleVisible) View.VISIBLE else View.GONE
         } catch (e: Exception) {
             Log.e("AskScreenOverlayService", "Failed to add floating bubble to WindowManager", e)
         }
@@ -333,14 +368,64 @@ class AskScreenOverlayService : Service() {
         }
     }
 
+    private fun workspaceKeyForTitle(title: String): String = when (title) {
+        "Interview Copilot" -> "interview"
+        "Meeting Assistant" -> "meeting"
+        "Capilo" -> "capilo"
+        else -> "general"
+    }
+
+    private fun serializeWorkspaceMessages(messages: List<ChatMessage>): String {
+        val array = JSONArray()
+        messages.takeLast(250).forEach { message ->
+            array.put(JSONObject().apply {
+                put("id", message.id)
+                put("role", message.role)
+                put("text", message.text)
+                put("timestamp", message.timestamp)
+                put("queryType", message.queryType.name)
+            })
+        }
+        return array.toString()
+    }
+
+    private fun restoreWorkspaceMessages(workspaceKey: String): List<ChatMessage> {
+        return runCatching {
+            val array = JSONArray(prefs.getWorkspaceHistory(workspaceKey))
+            (0 until array.length()).mapNotNull { index ->
+                val item = array.optJSONObject(index) ?: return@mapNotNull null
+                val type = runCatching { QueryType.valueOf(item.optString("queryType", "TEXT")) }.getOrDefault(QueryType.TEXT)
+                ChatMessage(
+                    id = item.optString("id").ifBlank { java.util.UUID.randomUUID().toString() },
+                    role = item.optString("role", "model"),
+                    text = item.optString("text"),
+                    timestamp = item.optLong("timestamp", System.currentTimeMillis()),
+                    queryType = type
+                )
+            }
+        }.getOrDefault(emptyList())
+    }
+
+    private fun switchFloatingWorkspace(title: String, caption: String) {
+        val nextKey = workspaceKeyForTitle(title)
+        if (nextKey != activeFloatingWorkspaceKey) {
+            prefs.saveWorkspaceHistory(activeFloatingWorkspaceKey, serializeWorkspaceMessages(sessionMessages.value))
+            activeFloatingWorkspaceKey = nextKey
+            sessionMessages.value = restoreWorkspaceMessages(nextKey)
+        }
+        floatingWorkspaceTitle.value = title
+        liveCaptions.value = caption
+    }
+
     private fun showQuickActionMenu() {
+        if (!prefs.isInterfaceVisible) return
         if (quickMenuComposeView != null) return
         hideQuickActionMenu()
 
         val bubbleP = bubbleLayoutParams ?: return
         val density = resources.displayMetrics.density
         val menuWidth = (230 * density).toInt()
-        val menuHeight = (320 * density).toInt()
+        val menuHeight = (390 * density).toInt()
 
         val params = WindowManager.LayoutParams(
             WindowManager.LayoutParams.WRAP_CONTENT,
@@ -382,6 +467,21 @@ class AskScreenOverlayService : Service() {
                         hideQuickActionMenu()
                         startSelectRegionAction()
                     },
+                    onOpenInterviewCopilot = {
+                        hideQuickActionMenu()
+                        switchFloatingWorkspace("Capilo", "Capilo is ready. Listen, view the transcript and ask questions here.")
+                        showAnswerWindow()
+                    },
+                    onOpenMeetingAssistant = {
+                        hideQuickActionMenu()
+                        switchFloatingWorkspace("Capilo", "Capilo is ready. Listen, view the transcript and ask questions here.")
+                        showAnswerWindow()
+                    },
+                    onOpenCapilo = {
+                        hideQuickActionMenu()
+                        switchFloatingWorkspace("Capilo", "Capilo is ready. Listen, view the transcript and ask questions here.")
+                        showAnswerWindow()
+                    },
                     onOpenMainApp = {
                         hideQuickActionMenu()
                         val intent = Intent(this@AskScreenOverlayService, MainActivity::class.java).apply {
@@ -413,6 +513,15 @@ class AskScreenOverlayService : Service() {
         }
     }
 
+    /** Open an existing full workspace from the floating assistant menu. */
+    private fun openWorkspaceInApp(workspace: String) {
+        val intent = Intent(this, MainActivity::class.java).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            putExtra("open_workspace", workspace)
+        }
+        startActivity(intent)
+    }
+
     private fun hideQuickActionMenu() {
         quickMenuComposeView?.let {
             try {
@@ -428,6 +537,7 @@ class AskScreenOverlayService : Service() {
     }
 
     private fun showAnswerWindow() {
+        if (!prefs.isInterfaceVisible) return
         if (answerWindowView != null) {
             answerWindowView?.visibility = View.VISIBLE
             isAnswerWindowVisible = true
@@ -470,13 +580,20 @@ class AskScreenOverlayService : Service() {
                 val msgs by sessionMessages.collectAsState()
                 val bState by bubbleState.collectAsState()
                 val captions by liveCaptions.collectAsState()
+                val transcriptionActive by isTranscriptionActive.collectAsState()
+                val transcriptionPaused by isTranscriptionPaused.collectAsState()
                 val isSpeaking by ttsManager.isSpeaking.collectAsState()
                 val presetState by currentPreset.collectAsState()
+                val workspaceTitle by floatingWorkspaceTitle.collectAsState()
 
                 FloatingAnswerWindow(
+                    title = workspaceTitle,
                     messages = msgs,
                     bubbleState = bState,
                     liveCaptions = captions,
+                    isTranscriptionActive = transcriptionActive,
+                    isTranscriptionPaused = transcriptionPaused,
+                    onToggleTranscriptionPause = { toggleTranscriptionPause() },
                     isTtsSpeaking = isSpeaking,
                     currentPreset = presetState,
                     onPresetChange = { newPreset ->
@@ -511,6 +628,15 @@ class AskScreenOverlayService : Service() {
                         }
                     },
                     onClose = { hideAnswerWindow() },
+                    onSwitchWorkspace = { workspace ->
+                        val caption = when (workspace) {
+                            "Interview Copilot" -> "Interview Copilot: ask an interview question or use the microphone. Answers should stay grounded in your saved CV."
+                            "Meeting Assistant" -> "Meeting Assistant: capture the meeting, then stop listening to analyse the transcript."
+                            "Capilo" -> "Capilo: live offline transcription, meeting notes, suggested replies, decisions and action items."
+                            else -> "Dominion Ask AI: read your screen, listen, transcribe, or ask a question."
+                        }
+                        switchFloatingWorkspace(workspace, caption)
+                    },
                     onMinimize = {
                         answerWindowView?.visibility = View.GONE
                         isAnswerWindowVisible = false
@@ -522,7 +648,11 @@ class AskScreenOverlayService : Service() {
                         startVoiceInput()
                     },
                     onStopVoiceInput = {
-                        finishListeningSession()
+                        if (listeningSessionType == QueryType.TRANSCRIPTION) {
+                            finishTranscriptionSession()
+                        } else {
+                            finishListeningSession()
+                        }
                     },
                     onActionClick = { action ->
                         handleQuickChipAction(action)
@@ -546,6 +676,11 @@ class AskScreenOverlayService : Service() {
                     },
                     onExplainAnswer = { answerText ->
                         explainAnswer(answerText)
+                    },
+                    capiloCvText = prefs.capiloCvText,
+                    onSaveCapiloCv = { text ->
+                        prefs.capiloCvText = text
+                        Toast.makeText(this@AskScreenOverlayService, "Capilo CV saved on this device.", Toast.LENGTH_SHORT).show()
                     }
                 )
             }
@@ -593,7 +728,31 @@ class AskScreenOverlayService : Service() {
         isAnswerWindowVisible = false
     }
 
+    private fun applyInterfaceVisibilityMode() {
+        val visible = prefs.isInterfaceVisible
+        isBubbleVisible = visible
+        bubbleView?.visibility = if (visible) View.VISIBLE else View.GONE
+        if (!visible) {
+            answerWindowWasVisibleBeforeInvisible = isAnswerWindowVisible &&
+                answerWindowView?.visibility == View.VISIBLE
+            answerWindowView?.visibility = View.GONE
+            isAnswerWindowVisible = false
+            hideQuickActionMenu()
+            removeRegionOverlay()
+        } else if (answerWindowWasVisibleBeforeInvisible && answerWindowView != null) {
+            answerWindowView?.visibility = View.VISIBLE
+            isAnswerWindowVisible = true
+            answerWindowWasVisibleBeforeInvisible = false
+        }
+        // The foreground service notification and Android's microphone/screen-capture
+        // privacy indicators are intentionally never hidden by Invisible Mode.
+    }
+
     private fun toggleBubbleVisibility() {
+        if (!prefs.isInterfaceVisible) {
+            Toast.makeText(this, "Turn on Visible Mode in Settings to show the assistant.", Toast.LENGTH_SHORT).show()
+            return
+        }
         bubbleView?.let {
             isBubbleVisible = !isBubbleVisible
             it.visibility = if (isBubbleVisible) View.VISIBLE else View.GONE
@@ -638,8 +797,8 @@ class AskScreenOverlayService : Service() {
                 answerWindowView?.visibility = View.INVISIBLE
                 delay(120)
                 val frame = screenCaptureManager.captureScreen()
-                bubbleView?.visibility = if (isBubbleVisible) View.VISIBLE else View.GONE
-                answerWindowView?.visibility = if (isAnswerWindowVisible) View.VISIBLE else View.GONE
+                bubbleView?.visibility = if (prefs.isInterfaceVisible && isBubbleVisible) View.VISIBLE else View.GONE
+                answerWindowView?.visibility = if (prefs.isInterfaceVisible && isAnswerWindowVisible) View.VISIBLE else View.GONE
                 if (frame != null) {
                     val signature = screenSignature(frame)
                     frame.recycle()
@@ -861,6 +1020,9 @@ class AskScreenOverlayService : Service() {
         listeningSessionFrames.clear()
         listeningSessionSegments.clear()
         listeningSessionType = type
+        if (activeFloatingWorkspaceKey in setOf("meeting", "capilo") && type == QueryType.AUDIO) {
+            lastCompletedMeetingTranscript = ""
+        }
         listeningSessionFinalizing = false
         lastAudioTranscriptKey = ""
         lastAudioTranscriptAt = 0L
@@ -906,7 +1068,7 @@ class AskScreenOverlayService : Service() {
             }
         }
         val wordCount = merged.split(Regex("\\s+")).count { it.isNotBlank() }
-        liveCaptions.value = "Captured $wordCount words. Keep playing, or tap the microphone to finish."
+        liveCaptions.value = "Live transcript: " + merged.takeLast(240) + "  ·  $wordCount words captured"
         bubbleState.value = BubbleState.LISTENING_AUDIO
     }
 
@@ -932,6 +1094,9 @@ class AskScreenOverlayService : Service() {
             delay(1600)
             val type = listeningSessionType ?: QueryType.AUDIO
             val transcript = listeningSessionSegments.joinToString(" ").trim()
+            if (activeFloatingWorkspaceKey in setOf("meeting", "capilo") && type == QueryType.AUDIO) {
+                lastCompletedMeetingTranscript = transcript
+            }
             val frames = listeningSessionFrames.toList()
             listeningSessionType = null
             listeningSessionSegments.clear()
@@ -973,11 +1138,17 @@ Instructions:
 - Do not expose a raw transcript in the final response.
 """.trimIndent()
                 liveCaptions.value = "Analysing the complete $wordCount-word session..."
+                val capiloCv = if (activeFloatingWorkspaceKey == "capilo") prefs.capiloCvText else ""
+                val finalPrompt = if (capiloCv.isNotBlank()) {
+                    prompt + "\n\nSAVED CAPILO TEXT CV:\n" + capiloCv.take(16000) +
+                        "\nUse this CV only for questions about the user's own background, qualifications or experience. Answer in first person when appropriate. Never invent personal facts."
+                } else prompt
                 val result = repository.askScreenAi(
-                    prompt = prompt,
+                    prompt = finalPrompt,
                     queryType = type,
                     images = frames,
-                    chatHistory = sessionMessages.value
+                    chatHistory = sessionMessages.value,
+                    includeUploadedCv = activeFloatingWorkspaceKey != "capilo"
                 )
                 result.onSuccess { answer ->
                     sessionMessages.value = sessionMessages.value + ChatMessage(
@@ -999,6 +1170,20 @@ Instructions:
                 frames.forEach { if (!it.isRecycled) it.recycle() }
                 listeningSessionFinalizing = false
             }
+        }
+    }
+
+    private fun toggleTranscriptionPause() {
+        if (listeningSessionType != QueryType.TRANSCRIPTION || listeningSessionFinalizing) return
+        if (isTranscriptionPaused.value) {
+            audioCaptureManager.resumeContinuousListening()
+            isTranscriptionPaused.value = false
+            bubbleState.value = BubbleState.LISTENING_AUDIO
+            liveCaptions.value = "Offline transcription resumed."
+        } else {
+            audioCaptureManager.pauseContinuousListening()
+            isTranscriptionPaused.value = true
+            liveCaptions.value = "Transcription paused. Your captured words are being kept."
         }
     }
 
@@ -1028,10 +1213,13 @@ Instructions:
      */
     fun startTranscribeAudioAction() {
         if (!enableMicrophoneForegroundType()) return
+        isTranscriptionActive.value = true
+        isTranscriptionPaused.value = false
         serviceScope.launch {
+            beginListeningSession(QueryType.TRANSCRIPTION)
             bubbleState.value = BubbleState.LISTENING_AUDIO
             showAnswerWindow()
-            liveCaptions.value = "Transcribing speech only — no AI answers..."
+            liveCaptions.value = "Transcribing speech offline — no AI answers. Tap the microphone to finish."
             audioCaptureManager.startContinuousListening(
                 languageTag = prefs.audioLanguageTag,
                 onFatalError = { message ->
@@ -1040,40 +1228,68 @@ Instructions:
                 }
             ) { transcript ->
                 serviceScope.launch {
-                    if (transcript.isBlank() || !shouldProcessAudioTranscript(transcript)) return@launch
-                    if (!audioAnswerMutex.tryLock()) return@launch
-                    try {
-                        val usageResult = repository.recordTranscriptionUse()
-                        usageResult.onSuccess {
-                            sessionMessages.value = sessionMessages.value + ChatMessage(
-                                role = "user",
-                                text = "📝 Transcript: $transcript",
-                                queryType = QueryType.TRANSCRIPTION
-                            )
-                            liveCaptions.value = "Transcript added. Listening for more speech..."
-                            bubbleState.value = if (audioCaptureManager.isContinuousListening) {
-                                BubbleState.LISTENING_AUDIO
-                            } else {
-                                BubbleState.IDLE
-                            }
-                        }.onFailure { error ->
-                            audioCaptureManager.stopListening()
-                            disableMicrophoneForegroundType()
-                            val message = error.message.orEmpty()
-                            liveCaptions.value = when {
-                                message.startsWith("SUBSCRIPTION_REQUIRED") ->
-                                    "Your free transcription uses are finished. The subscription page is opening; choose DOM AI Core in Account to continue."
-                                message.startsWith("SIGN_IN_REQUIRED") ->
-                                    "Please sign in to continue transcription."
-                                else -> "Transcription could not be verified. Please check your connection and try again."
-                            }
-                            bubbleState.value = BubbleState.ERROR
-                            Toast.makeText(this@AskScreenOverlayService, liveCaptions.value, Toast.LENGTH_LONG).show()
-                        }
-                    } finally {
-                        audioAnswerMutex.unlock()
-                    }
+                    collectListeningSegment(transcript, QueryType.TRANSCRIPTION)
                 }
+            }
+        }
+    }
+
+    /**
+     * Finalize one offline transcription session and reserve its allowance once.
+     * Recognition fragments are accumulated locally; they do not trigger a server
+     * request or consume a transcription use individually.
+     */
+    private fun finishTranscriptionSession() {
+        if (listeningSessionFinalizing) return
+        isTranscriptionActive.value = false
+        isTranscriptionPaused.value = false
+        if (listeningSessionType != QueryType.TRANSCRIPTION) {
+            audioCaptureManager.stopListening()
+            disableMicrophoneForegroundType()
+            bubbleState.value = BubbleState.IDLE
+            return
+        }
+        listeningSessionFinalizing = true
+        audioCaptureManager.stopContinuousListeningAndFlush()
+        disableMicrophoneForegroundType()
+        liveCaptions.value = "Finishing offline transcription..."
+        bubbleState.value = BubbleState.PROCESSING_AI
+        serviceScope.launch {
+            // Allow the active on-device recognizer request to deliver its final result.
+            delay(1600)
+            val transcript = listeningSessionSegments.joinToString(" ").trim()
+            listeningSessionType = null
+            listeningSessionSegments.clear()
+            try {
+                if (transcript.isBlank()) {
+                    liveCaptions.value = "No speech was captured. No transcription use was consumed."
+                    bubbleState.value = BubbleState.ERROR
+                    return@launch
+                }
+                val usageResult = repository.recordTranscriptionUse()
+                usageResult.onSuccess {
+                    sessionMessages.value = sessionMessages.value + ChatMessage(
+                        role = "user",
+                        text = "📝 Transcript:\n$transcript",
+                        queryType = QueryType.TRANSCRIPTION
+                    )
+                    val wordCount = transcript.split(Regex("\\s+")).count { it.isNotBlank() }
+                    liveCaptions.value = "Transcription complete. Captured " + wordCount + " words."
+                    bubbleState.value = BubbleState.IDLE
+                }.onFailure { error ->
+                    val message = error.message.orEmpty()
+                    liveCaptions.value = when {
+                        message.startsWith("SUBSCRIPTION_REQUIRED") ->
+                            "Your transcription allowance is finished. The subscription page is opening; choose DOM AI Core in Account to continue."
+                        message.startsWith("SIGN_IN_REQUIRED") ->
+                            "Please sign in to verify your transcription allowance."
+                        else -> "The offline transcript was captured, but its allowance could not be verified. Check your connection and try again."
+                    }
+                    bubbleState.value = BubbleState.ERROR
+                    Toast.makeText(this@AskScreenOverlayService, liveCaptions.value, Toast.LENGTH_LONG).show()
+                }
+            } finally {
+                listeningSessionFinalizing = false
             }
         }
     }
@@ -1212,15 +1428,33 @@ Instructions:
             bubbleState.value = BubbleState.PROCESSING_AI
             val userMsg = ChatMessage(role = "user", text = text, queryType = queryType)
             sessionMessages.value = sessionMessages.value + userMsg
+            val meetingTranscript = if (activeFloatingWorkspaceKey in setOf("meeting", "capilo")) {
+                listeningSessionSegments.joinToString(" ").ifBlank { lastCompletedMeetingTranscript }.take(24000)
+            } else ""
+            val capiloCv = prefs.capiloCvText
+            val cvRelevant = Regex("cv|résumé|resume|interview|introduce yourself|yourself|experience|qualification|education|work history|job application|strength|weakness|suitable|background|career|skills|professional|about me|tell me|why should|responsibilit", RegexOption.IGNORE_CASE).containsMatchIn(text)
+            val contextualPrompt = buildString {
+                append(text)
+                if (meetingTranscript.isNotBlank()) {
+                    append("\n\nCAPTURED TRANSCRIPT CONTEXT:\n").append(meetingTranscript)
+                    append("\nUse only the transcript above; do not invent facts or commitments.")
+                }
+                if (activeFloatingWorkspaceKey == "capilo" && cvRelevant && capiloCv.isNotBlank()) {
+                    append("\n\nUSER'S SAVED CAPILO TEXT CV (source of truth for personal history):\n")
+                    append(capiloCv.take(16000))
+                    append("\nUse only facts supported by this CV. Never invent qualifications, employers, dates or experience.")
+                }
+            }
 
             val result = repository.askScreenAi(
-                prompt = text,
+                prompt = contextualPrompt,
                 queryType = queryType,
-                chatHistory = sessionMessages.value
+                chatHistory = sessionMessages.value,
+                includeUploadedCv = activeFloatingWorkspaceKey != "capilo"
             )
 
             result.onSuccess { answer ->
-                bubbleState.value = BubbleState.IDLE
+                bubbleState.value = if (listeningSessionType != null) BubbleState.LISTENING_AUDIO else BubbleState.IDLE
                 val aiMsg = ChatMessage(role = "model", text = answer, queryType = queryType)
                 sessionMessages.value = sessionMessages.value + aiMsg
                 if (prefs.isTtsEnabled) {
@@ -1228,6 +1462,45 @@ Instructions:
                 }
             }.onFailure { err ->
                 appendRequestFailure(err, queryType, "I could not complete that request.")
+            }
+        }
+    }
+
+    /**
+     * Rewrites the latest interview answer in place. Style actions do not add
+     * another user/assistant chat turn; the existing answer card is replaced.
+     */
+    private fun reviseLatestInterviewAnswer(instruction: String) {
+        val snapshot = sessionMessages.value
+        val answerIndex = snapshot.indexOfLast { it.role == "model" && it.text.isNotBlank() }
+        if (answerIndex < 0) {
+            Toast.makeText(this, "Generate an interview answer first.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val previousAnswer = snapshot[answerIndex].text
+        val latestQuestion = snapshot.take(answerIndex).lastOrNull { it.role == "user" }?.text.orEmpty()
+        serviceScope.launch {
+            bubbleState.value = BubbleState.PROCESSING_AI
+            val cvSource = if (activeFloatingWorkspaceKey == "capilo") prefs.capiloCvText else ""
+            val prompt = "Rewrite the candidate's existing answer for the question below. The answer must remain in the candidate's first person. Use the available CV text as the source of truth for personal facts. Do not speak as an AI. Do not invent, add or assume facts. Return ONLY the replacement answer, with no heading, explanation, or extra chat message. Instruction: $instruction\nQuestion: $latestQuestion\nExisting answer: $previousAnswer" +
+                if (cvSource.isNotBlank()) "\n\nSAVED CAPILO TEXT CV:\n" + cvSource.take(16000) else ""
+            val result = repository.askScreenAi(
+                prompt = prompt,
+                queryType = QueryType.TEXT,
+                chatHistory = snapshot.take(answerIndex),
+                includeUploadedCv = activeFloatingWorkspaceKey != "capilo"
+            )
+            result.onSuccess { revised ->
+                val current = sessionMessages.value.toMutableList()
+                val currentIndex = current.indexOfLast { it.id == snapshot[answerIndex].id }
+                if (currentIndex >= 0) {
+                    current[currentIndex] = current[currentIndex].copy(text = revised)
+                    sessionMessages.value = current
+                }
+                bubbleState.value = BubbleState.IDLE
+                if (prefs.isTtsEnabled) ttsManager.speak(revised, prefs.ttsSpeed)
+            }.onFailure { err ->
+                appendRequestFailure(err, QueryType.TEXT, "I could not revise that interview answer.")
             }
         }
     }
@@ -1242,6 +1515,80 @@ Instructions:
             "SUMMARIZE" -> sendFollowUpQuestion("Summarize the main takeaway in 2 crisp bullet points.")
             "TRANSLATE" -> sendFollowUpQuestion("Translate the question and answer into Spanish and French.")
             "EXTRACT_TEXT" -> sendFollowUpQuestion("Extract all the visible text verbatim from the screen image.")
+            "INTERVIEW_ANSWER" -> sendFollowUpQuestion("Answer the latest interviewer's question as the USER who is the candidate. Always speak in the candidate's first person (I / my); never say you are an AI or assistant. For questions such as 'What is your name?', 'Introduce yourself', education, work history or experience, use the user's saved uploaded CV as the primary source of truth and use its exact personal details. Give a direct, natural answer the candidate can say aloud. Never invent or assume names, qualifications, employers, dates, skills or achievements. If the CV does not contain a requested fact, do not guess; state briefly that the detail is not in the CV.")
+            "INTERVIEW_NATURAL" -> reviseLatestInterviewAnswer("Make it sound natural, confident and conversational while keeping all factual claims unchanged.")
+            "INTERVIEW_SHORTEN" -> reviseLatestInterviewAnswer("Shorten it to a concise spoken response while preserving the key supported facts.")
+            "INTERVIEW_CV" -> reviseLatestInterviewAnswer("Match the answer to the user's saved CV. Keep only facts supported by the CV and tailor the answer to the interview question; do not list gaps or add commentary.")
+            "INTERVIEW_NORMAL" -> reviseLatestInterviewAnswer("Use clear, straightforward professional language. Keep it first-person and preserve the same supported facts.")
+            "INTERVIEW_SUMMARY" -> reviseLatestInterviewAnswer("Make a very concise first-person spoken summary containing only the most relevant supported facts.")
+            "MEETING_SUGGEST" -> {
+                val transcript = listeningSessionSegments.joinToString(" ").ifBlank { lastCompletedMeetingTranscript }
+                if (transcript.isBlank()) {
+                    Toast.makeText(this, "Start or finish a meeting recording first.", Toast.LENGTH_SHORT).show()
+                } else {
+                    sendFollowUpQuestion("Based only on the captured meeting transcript, suggest one concise, natural response I could say next. Do not invent facts, promises, decisions, owners, or dates. If there is not enough context, say so.")
+                }
+            }
+            "MEETING_SUMMARY" -> sendFollowUpQuestion("Summarize the meeting transcript captured in this session. Separate key topics, decisions, and unresolved questions. Do not invent missing details.")
+            "MEETING_DECISIONS" -> sendFollowUpQuestion("Extract only explicit decisions from the meeting transcript in this session. If there are none, say none were stated.")
+            "MEETING_ACTIONS" -> sendFollowUpQuestion("Extract action items from the meeting transcript in this session. Include owner and due date only when explicitly stated; otherwise write Not stated.")
+            "MEETING_EMAIL" -> sendFollowUpQuestion("Draft a concise professional follow-up email based only on the meeting transcript in this session. Do not invent commitments, owners, or dates.")
+            "CAPILO_LISTEN" -> startListenAudioAction()
+            "CAPILO_TRANSCRIBE" -> startTranscribeAudioAction()
+            "CAPILO_ANSWER" -> sendFollowUpQuestion("Answer the latest question as the user, in a natural first-person response. If it is an interview or personal-experience question, use the saved Capilo Text CV as the source of truth. Never invent personal facts; if the CV does not contain a detail, say it is not provided.")
+            "CAPILO_NATURAL" -> reviseLatestInterviewAnswer("Make the answer sound natural, confident and conversational while keeping every factual claim unchanged.")
+            "CAPILO_SHORTEN" -> reviseLatestInterviewAnswer("Shorten the answer to a concise spoken response while preserving the key supported facts.")
+            "CAPILO_NORMAL" -> reviseLatestInterviewAnswer("Use clear, straightforward professional language and preserve the supported facts.")
+            "CAPILO_SUMMARY_STYLE" -> reviseLatestInterviewAnswer("Make a very concise spoken summary containing only the most relevant supported facts.")
+            "CAPILO_SUGGEST" -> {
+                val transcript = listeningSessionSegments.joinToString(" ").ifBlank { lastCompletedMeetingTranscript }
+                val context = transcript.ifBlank { sessionMessages.value.lastOrNull { it.role == "user" }?.text.orEmpty() }
+                if (context.isBlank()) {
+                    Toast.makeText(this, "Share text or start a recording first.", Toast.LENGTH_SHORT).show()
+                } else {
+                    sendFollowUpQuestion("Using only the context below, suggest one concise, natural next response. Do not invent facts or commitments.\\n\\n$context")
+                }
+            }
+            "CAPILO_SUMMARY" -> {
+                val context = listeningSessionSegments.joinToString(" ").ifBlank { lastCompletedMeetingTranscript }
+                if (context.isBlank()) sendFollowUpQuestion("Summarize the user's latest provided content or the current conversation. Keep the key points, decisions and open questions separate. Do not invent details.")
+                else sendFollowUpQuestion("Summarize this captured content. Separate key points, decisions and open questions. Do not invent details.\\n\\n$context")
+            }
+            "CAPILO_DECISIONS" -> {
+                val context = listeningSessionSegments.joinToString(" ").ifBlank { lastCompletedMeetingTranscript }
+                if (context.isBlank()) sendFollowUpQuestion("Extract only explicit decisions from the latest content in this Capilo workspace. If none are stated, say so. Do not infer decisions.")
+                else sendFollowUpQuestion("Extract only explicit decisions from this content. If none are stated, say so. Do not infer decisions.\\n\\n$context")
+            }
+            "CAPILO_ACTIONS" -> {
+                val context = listeningSessionSegments.joinToString(" ").ifBlank { lastCompletedMeetingTranscript }
+                if (context.isBlank()) sendFollowUpQuestion("Extract actionable tasks from the latest content in this Capilo workspace. Include an owner or deadline only if explicitly stated; otherwise write Not stated.")
+                else sendFollowUpQuestion("Extract actionable tasks from this content. Include an owner or deadline only if explicitly stated; otherwise write Not stated.\\n\\n$context")
+            }
+            "CAPILO_EMAIL" -> {
+                val context = listeningSessionSegments.joinToString(" ").ifBlank { lastCompletedMeetingTranscript }
+                if (context.isBlank()) sendFollowUpQuestion("Draft a concise professional email based on the latest content in this Capilo workspace. Do not invent facts, promises or dates.")
+                else sendFollowUpQuestion("Draft a concise professional email based only on this content. Do not invent facts, promises or dates.\\n\\n$context")
+            }
+            "CAPILO_REWRITE" -> reviseLatestInterviewAnswer("Rewrite the latest answer in clear, natural, polished language. Preserve its meaning and all factual claims; do not add unsupported details.")
+            "CAPILO_EXPLAIN" -> sendFollowUpQuestion("Explain the latest content in simple everyday language. Define any difficult terms and use a short example only if it follows from the content.")
+            "ASK_CLIPBOARD_TEXT" -> {
+                val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                val selectedText = clipboard.primaryClip
+                    ?.takeIf { it.itemCount > 0 }
+                    ?.getItemAt(0)
+                    ?.coerceToText(this)
+                    ?.toString()
+                    ?.trim()
+                    ?.take(8000)
+                    .orEmpty()
+                if (selectedText.isBlank()) {
+                    Toast.makeText(this, "Select and copy text first, then tap Ask about copied text.", Toast.LENGTH_LONG).show()
+                } else {
+                    sendFollowUpQuestion(
+                        "Answer my question about this user-selected text. Explain only what the selected text says; do not invent context. Selected text:\n\n$selectedText"
+                    )
+                }
+            }
             "COPY_ANSWER" -> {
                 val lastAnswer = sessionMessages.value.lastOrNull { it.role == "model" }?.text
                 if (!lastAnswer.isNullOrEmpty()) {
@@ -1307,7 +1654,7 @@ Instructions:
         val pReadScreen = PendingIntent.getService(this, 1, readScreenIntent, PendingIntent.FLAG_IMMUTABLE)
 
         val toggleBubbleIntent = Intent(this, AskScreenOverlayService::class.java).apply {
-            action = ACTION_TOGGLE_BUBBLE
+            action = ACTION_TOGGLE_INTERFACE_VISIBILITY
         }
         val pToggle = PendingIntent.getService(this, 2, toggleBubbleIntent, PendingIntent.FLAG_IMMUTABLE)
 
@@ -1328,18 +1675,23 @@ Instructions:
             .setSmallIcon(R.mipmap.ic_launcher)
             .setOngoing(true)
             .setContentIntent(pOpenApp)
+            // Keep the visibility/restore action first so it remains accessible on collapsed notifications.
+            .addAction(0, if (prefs.isInterfaceVisible) "Invisible Mode" else "Show Assistant", pToggle)
             .addAction(0, "Read Screen", pReadScreen)
             .addAction(0, "Auto Start", pAutoStart)
             .addAction(0, "Pause", pAutoPause)
             .addAction(0, "Resume", pAutoResume)
             .addAction(0, "Stop Auto", pAutoStop)
-            .addAction(0, "Show/Hide Bubble", pToggle)
             .addAction(0, "Stop Assistant", pStop)
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .build()
     }
 
     override fun onDestroy() {
+        // Flush the active workspace before the service scope is cancelled.
+        if (::prefs.isInitialized) {
+            prefs.saveWorkspaceHistory(activeFloatingWorkspaceKey, serializeWorkspaceMessages(sessionMessages.value))
+        }
         super.onDestroy()
         instance = null
         stopAutoMonitor()

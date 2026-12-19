@@ -4,13 +4,14 @@ const { verifyUser, routeRequest } = require('./ask-screen');
 const { DEFAULT_PRODUCTS } = require('../../pricing-catalog');
 const { timestampMillis } = require('../../product-subscriptions');
 
-const PRODUCTS = new Map(DEFAULT_PRODUCTS.filter(p => p.independent && p.id !== 'email_management').map(p => [p.id, p]));
+const PRODUCTS = new Map(DEFAULT_PRODUCTS.filter(p => p.id === 'core' || (p.independent && p.id !== 'email_management')).map(p => [p.id, p]));
 const MAX_INPUT = 24000;
 const MAX_UPLOAD_BYTES = 2 * 1024 * 1024;
 const MAX_ATTACHMENTS = 3;
 const ALLOWED_MEDIA_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'audio/mpeg', 'audio/mp3', 'audio/wav', 'audio/x-wav', 'audio/ogg', 'audio/webm', 'audio/aac', 'audio/flac', 'application/pdf', 'text/plain']);
 
 const SERVICE_GUIDES = {
+  core: 'Act as the general Dominion Ask AI assistant. Answer the user’s actual question accurately, use available screen, voice or document evidence, follow saved task instructions, and never invent facts.',
   data_annotation: 'Act as a professional data annotator. Produce clear labels, categories, entities, quality checks and an uncertainty list. Follow the customer instructions exactly.',
   image_annotation: 'Act as an image annotation assistant. If image content was not supplied, request the image instead of inventing observations. When supplied, describe visible objects, attributes, positions and bounding-box guidance precisely.',
   video_annotation: 'Act as a video annotation assistant. If video frames or a transcript were not supplied, request them. Never invent timestamps or events. Return timestamped segments when evidence is available.',
@@ -58,8 +59,9 @@ async function getAdmin() {
 
 async function requireEntitlement(db, uid, productId) {
   const account = await db.collection('askScreenAccounts').doc(uid).get();
-  const subscriptions = account.exists ? account.data().productSubscriptions || {} : {};
-  const sub = subscriptions[productId];
+  const accountData = account.exists ? account.data() : {};
+  const subscriptions = accountData.productSubscriptions || {};
+  const sub = productId === 'core' ? accountData.subscription : subscriptions[productId];
   const expiry = timestampMillis(sub && sub.currentPeriodEnd);
   if (!sub || sub.status !== 'active' || !Number.isFinite(expiry) || expiry <= Date.now()) {
     const error = new Error('SUBSCRIPTION_REQUIRED');
