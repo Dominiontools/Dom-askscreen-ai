@@ -14,6 +14,8 @@ import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -47,6 +49,7 @@ fun InterviewModeScreen(onBack: () -> Unit) {
     var answer by remember { mutableStateOf("") }
     var activeSessionId by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
+    var listeningPaused by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf("") }
     var autoSuggest by remember { mutableStateOf(false) }
     var pendingQuestion by remember { mutableStateOf<String?>(null) }
@@ -94,19 +97,19 @@ fun InterviewModeScreen(onBack: () -> Unit) {
     }
 
     val micPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted) audio.startContinuousListening(languageTag = prefs.audioLanguageTag, onFatalError = { error = it }, onResult = { heard -> handleHeardText(heard) })
+        if (granted) { listeningPaused = false; audio.startContinuousListening(languageTag = prefs.audioLanguageTag, onFatalError = { error = it }, onResult = { heard -> handleHeardText(heard) }) }
         else error = "Microphone permission is required."
     }
     fun startListening() {
         if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
-            error = ""
+            error = ""; listeningPaused = false
             audio.startContinuousListening(languageTag = prefs.audioLanguageTag, onFatalError = { error = it }, onResult = { heard -> handleHeardText(heard) })
         } else micPermission.launch(Manifest.permission.RECORD_AUDIO)
     }
 
     Column(Modifier.fillMaxSize().background(Slate950).verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = { audio.stopListening(); onBack() }) { Icon(Icons.Default.ArrowBack, "Back", tint = Color.White) }
+            IconButton(onClick = { audio.stopContinuousListeningAndFlush(); onBack() }) { Icon(Icons.Default.ArrowBack, "Back", tint = Color.White) }
             Column(Modifier.weight(1f)) {
                 Text("INTERVIEW MODE", color = ElectricCyan, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                 Text("Klevi-inspired interview assistant", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
@@ -119,7 +122,9 @@ fun InterviewModeScreen(onBack: () -> Unit) {
                 Text(if (listening) "Listening through phone microphone…" else "Microphone stopped", color = if (listening) ElectricCyan else Slate400)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(onClick = { startListening() }, enabled = !listening) { Icon(Icons.Default.Mic, null); Text("Start listening") }
-                    OutlinedButton(onClick = { audio.stopContinuousListeningAndFlush() }, enabled = listening) { Icon(Icons.Default.Stop, null); Text("Stop") }
+                    OutlinedButton(onClick = { audio.pauseContinuousListening(); listeningPaused = true }, enabled = listening && !listeningPaused) { Icon(Icons.Default.Pause, null); Text("Pause") }
+                OutlinedButton(onClick = { audio.resumeContinuousListening(); listeningPaused = false }, enabled = listeningPaused) { Icon(Icons.Default.PlayArrow, null); Text("Resume") }
+                OutlinedButton(onClick = { audio.stopContinuousListeningAndFlush(); listeningPaused = false }, enabled = listening || listeningPaused) { Icon(Icons.Default.Stop, null); Text("Stop") }
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
