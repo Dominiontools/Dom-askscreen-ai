@@ -294,7 +294,7 @@ fun FloatingAnswerWindow(
                                 when (key) {
                                     "GENERAL" -> "Ask AI"
                                     "INTERVIEW" -> "Interview"
-                                    key == "CAPILO" -> "Capilo"
+                                    "CAPILO" -> "Capilo"
                                     else -> "Meeting"
                                 },
                                 fontSize = 10.sp,
