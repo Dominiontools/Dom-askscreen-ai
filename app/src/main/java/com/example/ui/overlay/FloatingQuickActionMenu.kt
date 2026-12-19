@@ -106,20 +106,6 @@ fun FloatingQuickActionMenu(
                 onClick = onSelectRegion
             )
             MenuItem(
-                icon = Icons.Default.RecordVoiceOver,
-                title = "Interview Copilot",
-                subtitle = "Open interview workspace",
-                iconTint = Color(0xFF38BDF8),
-                onClick = onOpenInterviewCopilot
-            )
-            MenuItem(
-                icon = Icons.Default.Groups,
-                title = "Meeting Assistant",
-                subtitle = "Open meeting workspace",
-                iconTint = Color(0xFF34D399),
-                onClick = onOpenMeetingAssistant
-            )
-            MenuItem(
                 icon = Icons.Default.AutoAwesome,
                 title = "Capilo",
                 subtitle = "Live meeting copilot & notes",
