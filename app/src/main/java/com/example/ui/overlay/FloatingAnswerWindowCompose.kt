@@ -356,31 +356,7 @@ fun FloatingAnswerWindow(
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 val chips = when (title) {
-                    "Interview Copilot" -> listOf(
-                        "🎯 Answer Question" to "INTERVIEW_ANSWER",
-                        "🗣️ Human" to "INTERVIEW_NATURAL",
-                        "✂️ Shorten Answer" to "INTERVIEW_SHORTEN",
-                        "📄 Match My CV" to "INTERVIEW_CV",
-                        "💬 Normal" to "INTERVIEW_NORMAL",
-                        "📌 Summary" to "INTERVIEW_SUMMARY",
-                        "📸 Read Screen" to "READ_SCREEN",
-                        "🎧 Listen" to "LISTEN_SCREEN",
-                        "📋 Copy Answer" to "COPY_ANSWER",
-                        "❔ Ask about copied text" to "ASK_CLIPBOARD_TEXT",
-                        "🗑️ Clear" to "CLEAR_CHAT"
-                    )
-                    "Meeting Assistant" -> listOf(
-                        "💬 Suggest a reply" to "MEETING_SUGGEST",
-                        "📝 Summarize Meeting" to "MEETING_SUMMARY",
-                        "⚖️ Extract Decisions" to "MEETING_DECISIONS",
-                        "✅ Action Items" to "MEETING_ACTIONS",
-                        "✉️ Follow-up Email" to "MEETING_EMAIL",
-                        "🎧 Listen" to "LISTEN_SCREEN",
-                        "📋 Copy Answer" to "COPY_ANSWER",
-                        "❔ Ask about copied text" to "ASK_CLIPBOARD_TEXT",
-                        "🗑️ Clear" to "CLEAR_CHAT"
-                    )
-                     "Capilo" -> listOf(
+                    "Capilo" -> listOf(
                         "🎙️ Listen / Transcribe" to "CAPILO_TRANSCRIBE",
                         "📄 My Text CV" to "CAPILO_CV",
                         "🎯 Answer Question" to "CAPILO_ANSWER",
