@@ -19,6 +19,8 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -54,6 +56,7 @@ fun MeetingModeScreen(onBack: () -> Unit) {
     var activeSessionId by remember { mutableStateOf<String?>(null) }
     var outputKind by remember { mutableStateOf("Meeting notes") }
     var busy by remember { mutableStateOf(false) }
+    var transcriptionPaused by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf("") }
     var attachedFiles by remember { mutableStateOf<List<MediaItem>>(emptyList()) }
     var attachmentNames by remember { mutableStateOf<List<String>>(emptyList()) }
@@ -66,7 +69,7 @@ fun MeetingModeScreen(onBack: () -> Unit) {
     DisposableEffect(audio) { onDispose { audio.destroy() } }
 
     val micPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted) audio.startContinuousListening(languageTag = prefs.audioLanguageTag, onFatalError = { error = it }, onResult = { heard -> transcript = listOf(transcript, heard).filter { it.isNotBlank() }.joinToString(" ") })
+        if (granted) { transcriptionPaused = false; audio.startContinuousListening(languageTag = prefs.audioLanguageTag, onFatalError = { error = it }, onResult = { heard -> transcript = listOf(transcript, heard).filter { it.isNotBlank() }.joinToString(" ") }) }
         else error = "Microphone permission is required."
     }
     val attachmentPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
@@ -148,7 +151,7 @@ fun MeetingModeScreen(onBack: () -> Unit) {
 
     fun startListening() {
         if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
-            error = ""
+            error = ""; transcriptionPaused = false
             audio.startContinuousListening(languageTag = prefs.audioLanguageTag, onFatalError = { error = it }, onResult = { heard -> transcript = listOf(transcript, heard).filter { it.isNotBlank() }.joinToString(" ") })
         } else micPermission.launch(Manifest.permission.RECORD_AUDIO)
     }
@@ -177,7 +180,7 @@ fun MeetingModeScreen(onBack: () -> Unit) {
 
     Column(Modifier.fillMaxSize().background(Slate950).verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = { audio.stopListening(); onBack() }) { Icon(Icons.Default.ArrowBack, "Back", tint = Color.White) }
+            IconButton(onClick = { audio.stopContinuousListeningAndFlush(); onBack() }) { Icon(Icons.Default.ArrowBack, "Back", tint = Color.White) }
             Column(Modifier.weight(1f)) {
                 Text("MEETING MODE", color = ElectricCyan, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                 Text("NoteMotion-inspired meeting assistant", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold)
@@ -190,7 +193,9 @@ fun MeetingModeScreen(onBack: () -> Unit) {
                 Text(if (listening) "Listening through phone microphone…" else "Microphone stopped", color = if (listening) ElectricCyan else Slate400)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(onClick = { startListening() }, enabled = !listening) { Icon(Icons.Default.Mic, null); Text("Start meeting") }
-                    OutlinedButton(onClick = { audio.stopContinuousListeningAndFlush() }, enabled = listening) { Icon(Icons.Default.Stop, null); Text("Stop") }
+                    OutlinedButton(onClick = { audio.pauseContinuousListening(); transcriptionPaused = true }, enabled = listening && !transcriptionPaused) { Icon(Icons.Default.Pause, null); Text("Pause") }
+                OutlinedButton(onClick = { audio.resumeContinuousListening(); transcriptionPaused = false }, enabled = transcriptionPaused) { Icon(Icons.Default.PlayArrow, null); Text("Resume") }
+                OutlinedButton(onClick = { audio.stopContinuousListeningAndFlush(); transcriptionPaused = false }, enabled = listening || transcriptionPaused) { Icon(Icons.Default.Stop, null); Text("Stop") }
                 }
             }
         }
